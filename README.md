@@ -1,6 +1,6 @@
 # Napat Agent Skills
 
-Personal, portable Agent Skills by Napat.
+Browse the [skills I maintain here](#skill-catalog) or jump to [skills I recommend from other projects](#recommended-skills).
 
 This repository contains self-contained skills that follow the open Agent Skills folder convention. Keep one canonical skill folder and install it into a discovery path supported by Codex CLI/IDE, Claude Code, Gemini CLI, or Antigravity. ChatGPT desktop can use a local or imported skill through its Skills UI; ChatGPT web and mobile use skills bundled in plugins rather than a raw local folder. Do not maintain tool-specific forks of the core workflow.
 
@@ -12,6 +12,23 @@ This repository contains self-contained skills that follow the open Agent Skills
 | `confluence-spec-manager` | Draft, review, rewrite, clean, and prepare Confluence-ready technical specs. | [Usage guide](confluence-spec-manager/references/usage-guide.md) |
 | `handoff-pack` | Create, update, or audit evidence-based project `HANDOFF.md` files in English or Thai. | [Skill instructions](handoff-pack/SKILL.md) |
 | `explainer-html` | Compile technical explanations into offline HTML, narrated walkthroughs and resumable MP4 exports. | [Skill instructions](explainer-html/SKILL.md) |
+
+## Recommended Skills
+
+The projects below maintain their own skills. Use the linked setup guides to install them separately.
+
+### Frontend Development
+
+#### [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance)
+
+Before you write a custom event handler or add a UI library, it's worth asking what the browser can already do. Modern Web Guidance gives your coding agent practical examples in HTML, CSS, and JavaScript, along with browser support notes and fallbacks.
+
+Say you want a modal to close when someone clicks outside it. The [dialog guide](https://github.com/GoogleChrome/modern-web-guidance/blob/main/skills/modern-web-guidance/guides/ui-behaviors/light-dismiss-a-dialog.md) shows how to do that with `closedby="any"` on a native `<dialog>` and when you still need a click handler.
+
+[Follow the Chrome team's setup guide](https://developer.chrome.com/docs/modern-web-guidance), then try either prompt in Codex.
+
+- Use `$modern-web-guidance` to check whether we can replace this dialog's click handler with native HTML in the browsers we support.
+- ใช้ `$modern-web-guidance` ช่วยปรับ dialog นี้ให้ปิดได้ทั้งตอนกดปุ่มปิดและตอนคลิกด้านนอก ถ้าเบราว์เซอร์ทำได้อยู่แล้วก็ไม่ต้องเขียนโค้ดดักคลิกเพิ่ม
 
 ## Supported Hosts
 
