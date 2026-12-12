@@ -1,4 +1,19 @@
-# Explainer HTML 0.1.0 acceptance record
+# Explainer HTML acceptance record
+
+## 0.2.0 · Local tests on macOS ARM · 2026-12-12
+
+| Area | Result |
+| --- | --- |
+| Portable package | Node 22.23.1 and 26.15.0 passed 16 tests each. From a Git archive, npm 12.2.3 installed the lockfile without scripts. The committed bundle matched source before any rebuild. The verifier checked 15 inputs, 94 Archify files and 31 local links. |
+| Upstream | [Archify 3.3.5](https://github.com/tt-a1i/archify/releases/tag/v3.3.5) release ZIP SHA-256 matched its published digest. The lock records release bytes, including packaged metadata. Preserve Apache-2.0, NOTICE, historical MIT and the bundled third-party notices. |
+| Offline browsers | Chrome and Playwright WebKit passed 36 combinations of six fixtures and three widths. The tests check SVG identifiers, endpoint references, visible node geometry, themes, keyboard control, seeking, reduced motion, first-beat continuity, captions, code and tables. |
+| Visual comparison | With the same browsers and npm dependencies, all 40 screenshot pairs had matching dimensions. The largest pixel difference was 0.38% of one image, including the new footer version. The repeated-label and cycle fixtures kept their node boxes, endpoints and viewBoxes. Return routes changed. Small pixel differences also occurred across runs on the same version. |
+| Speech and export | Kanya and Samantha, H.264/AAC, 1920×1080 at 30 fps, three MP4 probes, cancellation, interruption, timeout, encoder failure and resume passed. A long scene stopped at frame zero with the previous output intact. Remote speech providers were mocked. |
+| Scope | Local tests only. Hosted workflow execution, live provider behavior, installation and native client discovery of 0.2.0 require separate verification. |
+
+Reproduce using [maintenance](../explainer-html/references/maintenance.md). CLI SHA-256 is recorded in [the build manifest](../explainer-html/scripts/build-manifest.json).
+
+## Archived 0.1.0 acceptance record
 
 Date: 2026-10-05, Asia/Bangkok. One portable package is installed for Codex/Gemini CLI, Claude Code and Antigravity CLI. All four current clients discover the native skill. The agy behavioral trial exposed a return-edge label collision; the compiler repair, source/bundle checks, installed-copy checks and 36 browser cases now pass. Narration, MP4 and job-recovery results below come from the earlier post-rename acceptance run; the later repair did not change the player, voice adapters or exporter.
 

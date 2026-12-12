@@ -1,0 +1,130 @@
+name: Validate skills
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      media:
+        description: Test local voices and MP4 on macOS with installed Kanya and Samantha
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  EXPLAINER_HTML_TEST_REMOTE: '0'
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  skills:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15.3'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Install Kustomize and validate the release digest
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 --max-time 120 -o kustomize.tar.gz \
+            https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize/v5.8.3/kustomize_v5.8.3_linux_amd64.tar.gz
+          echo "cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61  kustomize.tar.gz" | sha256sum --check
+          mkdir tools
+          tar -xzf kustomize.tar.gz -C tools kustomize
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+      - name: Validate skills, examples and the installer
+        run: |
+          go version
+          kustomize version
+          python3 -m pip install --only-binary=:all: -r requirements-dev.txt
+          python3 scripts/validate_skill.py --all --full
+          python3 -m unittest discover -s tests
+          python3 scripts/install_skills.py --dest "$RUNNER_TEMP/skills" --apply
+          python3 scripts/install_skills.py --dest "$RUNNER_TEMP/skills" --apply
+      - name: Build the documented Dockerfile with and without go.sum
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          mkdir -p "$RUNNER_TEMP/sample/app/cmd"
+          awk '/^```dockerfile$/{copy=1;next} copy && /^```$/{exit} copy' go-service-builder/references/code-patterns.md \
+            | sed 's/<pin>/1.27.5/g; s/<alpine-pin>/3.25/g' > "$RUNNER_TEMP/sample/Dockerfile"
+          cd "$RUNNER_TEMP/sample"
+          printf 'module example.invalid/app\n\ngo 1.27\n' > go.mod
+          printf 'package main\nfunc main(){hello()}\n' > app/cmd/main.go
+          printf 'package main\nfunc hello(){}\n' > app/cmd/hello.go
+          docker build .
+          touch go.sum
+          docker build .
+
+  explainer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '26.15.0']
+    defaults:
+      run:
+        working-directory: explainer-html
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Compare the committed bundle before any rebuild
+        run: |
+          npm run check:bundle
+          node scripts/verify.mjs
+          npm test
+      - name: Check the installed package from another working directory
+        run: |
+          python3 ../scripts/install_skills.py explainer-html --dest "$RUNNER_TEMP/skills" --apply
+          cd "$RUNNER_TEMP"
+          node skills/explainer-html/scripts/verify.mjs
+          node skills/explainer-html/scripts/render.mjs render skills/explainer-html/examples/architecture.md --voice off --json
+      - name: Exercise offline Chromium and WebKit
+        if: matrix.node == '26.15.0'
+        run: |
+          npx playwright install --with-deps chromium webkit
+          npm run test:browser
+
+  media:
+    if: github.event_name == 'workflow_dispatch' && inputs.media
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: explainer-html
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.0'
+      - name: Require installed Thai and English speech assets
+        run: |
+          say -v '?' > "$RUNNER_TEMP/voices.txt"
+          grep -i 'kanya' "$RUNNER_TEMP/voices.txt"
+          grep -i 'samantha' "$RUNNER_TEMP/voices.txt"
+          command -v ffprobe || brew install ffmpeg
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check:bundle && node scripts/verify.mjs
+      - run: npx playwright install chromium
+      - name: Test offline narration, video and interrupted jobs
+        run: |
+          EXPLAINER_HTML_CHROME="$(node -p "require('playwright').chromium.executablePath()")"
+          export EXPLAINER_HTML_CHROME
+          npm run test:media
