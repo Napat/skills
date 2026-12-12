@@ -1,6 +1,6 @@
 # Usage Guide
 
-Use `confluence-spec-manager` when drafting, reviewing, rewriting, cleaning, or publishing technical specs intended for Confluence. The skill is intentionally portable: provide your organization-specific names, URLs, table names, service names, and credentials only for the current task.
+Use `confluence-spec-manager` when drafting, reviewing, rewriting, cleaning, or publishing technical specs intended for Confluence. The skill is intentionally portable: provide your organization-specific names, URLs, table names and service names only for the current task.
 
 ## Capabilities
 
@@ -11,7 +11,7 @@ Use the skill to:
 - Rewrite or clean specs while preserving intended behavior.
 - Produce Markdown for manual Confluence paste.
 - Produce Confluence storage XML fragments for REST API update workflows.
-- Read or edit live Confluence pages when the user provides credentials for the current task.
+- Read or edit live Confluence pages through an authorized connection.
 
 The skill keeps reusable instructions company-neutral. Supply private URLs, service names, table names, and page content only when they are needed for the current task.
 
@@ -59,7 +59,7 @@ Read or edit a live Confluence page:
 ```text
 Use confluence-spec-manager to review this Confluence page and suggest a cleaned rewrite.
 Base URL is https://example.atlassian.net/wiki and page URL is <page-url>.
-Ask me for the email and API token before accessing Confluence.
+Use the connected Atlassian account in read-only mode. Return a preview and leave the live page unchanged.
 ```
 
 ## Information To Provide
@@ -98,8 +98,7 @@ For live Confluence access:
 
 - Confluence base URL, such as `https://example.atlassian.net/wiki`.
 - Page ID or page URL.
-- Atlassian account email.
-- Atlassian API token.
+- Target workspace or authorized account name if more than one connection is available.
 - Whether the task is read-only, preview update, or execute update.
 
 ## Output Modes
@@ -111,25 +110,9 @@ For live Confluence access:
 
 When no output mode is specified, the skill defaults to Markdown for drafts and rewrites, and `review-report` for reviews.
 
-## Getting An Atlassian API Token
-
-Only provide a token when live Confluence read or edit is needed.
-
-1. Open `https://id.atlassian.com/manage-profile/security/api-tokens`.
-2. Select `Create API token`.
-3. Use a clear label such as `codex-confluence-spec-edit`.
-4. Copy the token once and provide it only for the current task.
-5. Revoke or rotate the token after the task if it was pasted into chat or terminal.
-
-Never place the token in a spec, README, source file, commit, or generated output.
-
 ## Live Confluence Safety
 
-- Ask for credentials only when live Confluence read or edit is requested.
-- Prefer read-only inspection before edits.
-- For edits, prepare a dry-run preview before execution unless the user explicitly asks to execute.
-- Do not execute writes if page ID, current version, title, target body, or credentials are ambiguous.
-- After an executed update, re-read page metadata to verify the version changed.
+Use the [page workflow](confluence-output.md) for authentication, conflict handling and read-back. Keep tokens out of the conversation. If no approved connection is available, use a redacted excerpt to prepare the draft offline. Requesting a review or a rewrite alone does not authorize publication.
 
 ## Validation
 
