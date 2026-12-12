@@ -61,11 +61,27 @@ secretGenerator:
       - secrets/secret.env
 ```
 
-Batch:
+Batch jobs need the same generators because the overlay merges them and the job uses their values. Use this complete base.
 
 ```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
 resources:
   - resources/cronjob.yaml
+
+configMapGenerator:
+  - name: <service-name>-configmap-file
+    files:
+      - configs/config.yaml
+  - name: <service-name>-configmap-env
+    envs:
+      - configs/config.env
+
+secretGenerator:
+  - name: <service-name>-secret-env
+    envs:
+      - secrets/secret.env
 ```
 
 Keep generator names stable because deployments reference them directly.
@@ -158,6 +174,8 @@ spec:
 
 ## CronJob
 
+Use the requested IANA timezone in `spec.timeZone` (stable in Kubernetes 1.27 and later). The example uses Bangkok time. Container TZ does not set the controller schedule. Confirm support in the target cluster before deployment. Do not put TZ or CRON_TZ inside the cron expression. See [CronJob time zones](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/#time-zones).
+
 ```yaml
 apiVersion: batch/v1
 kind: CronJob
@@ -168,6 +186,7 @@ spec:
   successfulJobsHistoryLimit: 1
   concurrencyPolicy: Forbid
   schedule: "<cron-expression>"
+  timeZone: "Asia/Bangkok"
   jobTemplate:
     spec:
       template:
@@ -295,7 +314,7 @@ SECRET_DATABASE_HOST=DATABASE_PROD_HOST
 SECRET_DATABASE_PASSWORD=DATABASE_PROD_PASSWORD
 ```
 
-`sit` and `uat` may contain concrete values only if the user explicitly provides them. Otherwise use placeholders:
+Use placeholders for SIT and UAT too. In a real pipeline inject secrets at runtime via the project’s existing secret manager or an untracked deployment input. A placeholder is literal data until replaced. Keep rendered Secret data out of logs, Git and image build contexts.
 
 ```dotenv
 SECRET_DATABASE_HOST=DATABASE_SIT_HOST
@@ -304,13 +323,13 @@ SECRET_DATABASE_PASSWORD=DATABASE_SIT_PASSWORD
 
 ## Validation
 
-Run available builds:
+In a private workspace check the generated names against every configMapRef, volume and secretRef, and verify the schedule and overlay tags. Keep rendered bodies out of logs. Run available builds without printing their contents.
 
 ```bash
-kustomize build base
-kustomize build overlays/sit
-kustomize build overlays/uat
-kustomize build overlays/prd
+kustomize build base >/dev/null
+kustomize build overlays/sit >/dev/null
+kustomize build overlays/uat >/dev/null
+kustomize build overlays/prd >/dev/null
 ```
 
 If `kustomize` is unavailable, inspect YAML references manually: resource names, generator names, mount names, and patch target kind/name must match.

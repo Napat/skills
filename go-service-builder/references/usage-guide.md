@@ -17,7 +17,7 @@ The skill is generic. It does not assume a private Git host, company-specific pa
 
 Install these tools before using all validation paths:
 
-- Codex.
+- An agent with filesystem and shell access.
 - Git.
 - Python 3.10 or newer.
 - Go, if you want to build or test generated Go services.
@@ -57,9 +57,9 @@ Use go-service-builder to create a batch job named batch-daily-settlement. Modul
 - Pin Go, Alpine, and Docker image versions instead of using `latest`.
 - Use Alpine-based images by default.
 - Use port `80` consistently across app, Docker, Kustomize, Service, and probes.
-- Default timezone to `Asia/Bangkok`, but ask the user to confirm it before generating files.
+- Honor the selected IANA timezone in the CronJob schedule. Confirm ambiguous schedules.
 - Use Kustomize `patches`, not deprecated `patchesStrategicMerge`.
-- Keep production secrets as placeholders.
+- Keep secrets as placeholders in every environment.
 
 ## Information To Provide
 
@@ -174,7 +174,7 @@ SECRET_DATABASE_PASSWORD=DATABASE_PROD_PASSWORD
 SECRET_KAFKA_TLS_CERT=KAFKA_PROD_TLS_CERT
 ```
 
-SIT/UAT may use concrete values only when supplied by the user. Otherwise use placeholders there too.
+SIT and UAT use placeholders too. Inject real values separately at deployment. Never include private values in generated examples or print the rendered Secrets.
 
 ## Follow-Up Prompts
 

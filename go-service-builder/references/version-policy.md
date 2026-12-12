@@ -1,6 +1,6 @@
 # Version Policy
 
-Use this reference whenever generating `go.mod`, Dockerfiles, or Kubernetes image tags.
+Use this reference for new version pins and requested updates. Preserve existing project constraints during unrelated edits. Application image tags do not require resolving Go toolchains.
 
 ## Core Rule
 
@@ -20,7 +20,8 @@ The script returns JSON with Go, Alpine, and recommended Docker image pins. If t
 
 - Go stable releases: `https://go.dev/dl/`
 - Go official Docker image tags: `https://hub.docker.com/_/golang`
-- Alpine release branches: `https://www.alpinelinux.org/releases/`
+- Alpine stable branch from `latest_stable` at `https://alpinelinux.org/releases.json`
+- Builder tags and runtime tag details from Docker Hub at `/v2/namespaces/library/repositories/{repository}/tags`
 - Other runtime images: official vendor image pages or OCI registry metadata when available.
 
 If browsing or network access is unavailable, ask the user for the version or use a locally installed version only after saying it may not be the newest official release.
@@ -45,7 +46,7 @@ If the exact Alpine variant for the newest Go patch is unavailable, use the newe
 
 ## Alpine Version
 
-Use the newest stable Alpine branch from the official releases page that is supported by the required `golang` Docker tag.
+Use the newest shared stable branch available for both images. The `alpine.version` field records the latest distribution branch. Use the verified `images.builder.image` and `images.runtime.image` values together. If there is no common branch or Docker Hub returns an incomplete response, stop and report the reason. A tagged image can change over time. For immutable builds, resolve and record the matching platform or index digest per project policy.
 
 Prefer:
 
