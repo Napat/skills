@@ -13,7 +13,8 @@
 - Record a directly observed command with exit code 0 as `Passed` only for what it actually checks.
 - Record a directly observed command with non-zero exit as `Failed` or `Blocked`; never omit it.
 - Treat a user or CI result as user-provided unless an authoritative connected result was read directly.
-- Give a concise reason for `Not run`.
+- Keep the current branch and HEAD commit in section 1, once each. For a detached checkout use `Detached HEAD` for the branch and the actual commit for HEAD. For missing Git evidence use `Not available`.
+- Include a command, working directory, status and concrete result on every row of section 10. Explain the reason for `Not run` or `Blocked`. Both warn in normal mode and fail `--strict`. A documented test failure is valid evidence and still needs attention.
 
 ## Repository Precedence
 

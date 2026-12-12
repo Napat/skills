@@ -510,6 +510,46 @@ class ValidatorTests(unittest.TestCase):
         self.assertTrue(json.loads(normal.stdout)["warnings"])
         self.assertEqual(strict.returncode, 1)
 
+    def test_metadata_presence_unicode_refs_and_sha256(self) -> None:
+        valid = valid_handoff().replace("Current branch: `main`", "Current branch: `feature/ภาษาไทย`")
+        valid = valid.replace("0123456789abcdef0123456789abcdef01234567", "a" * 64)
+        self.assertEqual(self.validate_content(valid, "--strict").returncode, 0)
+        for bad in ("ref..bad", "topic/ending.lock", "topic//sub", "HEAD", "x@{1}"):
+            with self.subTest(branch=bad):
+                self.assertEqual(self.validate_content(valid_handoff().replace("`main`", f"`{bad}`")).returncode, 1)
+        for label in ("Current branch:", "HEAD commit:"):
+            content = valid_handoff().replace(label, "Other:", 1)
+            self.assertEqual(self.validate_content(content).returncode, 1)
+        without = valid_handoff().replace("`main`", "`Not available`").replace("0123456789abcdef0123456789abcdef01234567", "Not available")
+        self.assertEqual(self.validate_content(without).returncode, 0)
+
+    def test_gitless_ref_validation_and_sha256_submodules(self) -> None:
+        module = load_script(VALIDATOR, "validate_gitless")
+        with mock.patch.object(module.shutil, "which", return_value=None):
+            for ref, ok in [("feature/ไทย", True), ("feat/.dot", False), ("topic.lock", False),
+                            ("a..b", False), ("foo/", False), ("-bad", False)]:
+                self.assertEqual(module.valid_branch(ref), ok)
+        collector = load_script(COLLECTOR, "collect_sha256")
+        with tempfile.TemporaryDirectory() as raw:
+            repo = Path(raw)
+            (repo / ".gitmodules").touch()
+            sha = "b" * 64
+            stub = subprocess.CompletedProcess([], 0, stdout=" " + sha + " library (heads/main)\n")
+            with mock.patch.object(collector, "_optional_git", return_value=stub):
+                self.assertEqual(collector._collect_submodules(repo, [])[0]["commit"], sha)
+
+    def test_results_require_evidence_and_unrun_checks_warn(self) -> None:
+        for cell in ("`python3 -m unittest`", "`.`", "12 tests passed"):
+            with self.subTest(cell=cell):
+                content = valid_handoff().replace("| " + cell + " |", "|  |", 1)
+                self.assertEqual(self.validate_content(content).returncode, 1)
+        for status in ("Not run", "Blocked"):
+            blank = valid_handoff().replace("Passed | 12 tests passed", status + " | ")
+            self.assertEqual(self.validate_content(blank).returncode, 1)
+            explained = blank.replace(status + " |  |", status + " | Missing tool |")
+            self.assertEqual(self.validate_content(explained).returncode, 0)
+            self.assertEqual(self.validate_content(explained, "--strict").returncode, 1)
+
     def test_invalid_test_status_is_error_and_failed_is_allowed(self) -> None:
         invalid = valid_handoff().replace("| Passed |", "| Success |")
         failed = valid_handoff().replace("| Passed |", "| Failed |")
