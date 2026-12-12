@@ -39,7 +39,7 @@ Say you want a modal to close when someone clicks outside it. The [dialog guide]
 | Claude Code | `~/.claude/skills/handoff-pack` | `<repo>/.claude/skills/handoff-pack` |
 | Gemini CLI | `~/.agents/skills/handoff-pack` or `~/.gemini/skills/handoff-pack` | `<repo>/.agents/skills/handoff-pack` or `<repo>/.gemini/skills/handoff-pack` |
 | Antigravity 2.0 | `~/.gemini/config/skills/handoff-pack` | `<repo>/.agents/skills/handoff-pack` |
-| Antigravity CLI (agy) | `~/.gemini/antigravity-cli/skills/handoff-pack` | `<repo>/.agents/skills/handoff-pack` or the CLI workspace skills location |
+| Antigravity CLI (agy) | `~/.gemini/config/skills/handoff-pack` (shared), or `~/.gemini/antigravity-cli/skills/handoff-pack` (CLI only) | `<repo>/.agents/skills/handoff-pack` or the CLI workspace skills location |
 
 Keep one canonical folder; copy or symlink it into the host's discovered path. `agents/openai.yaml` is optional ChatGPT desktop/Codex metadata and does not fork the skill workflow.
 
@@ -51,6 +51,7 @@ skills/
 ├── LICENSE
 ├── .gitignore
 ├── scripts/
+│   ├── install_skills.py
 │   └── validate_skill.py
 └── <skill-name>/
     ├── SKILL.md
@@ -64,23 +65,16 @@ skills/
 
 ## Install Skills
 
-Choose the user-scope or project-scope discovery path for the target host. For example, install `handoff-pack` into the portable user path used by Codex CLI/IDE and Gemini CLI:
+Run from a Git checkout with Python 3.10+ and Git. The installer reads a local commit (default `HEAD`), excluding uncommitted changes and local development directories. It previews file differences by default. Omit the skill name to select all four.
 
 ```bash
-mkdir -p ~/.agents/skills
-cp -R handoff-pack ~/.agents/skills/
+python3 scripts/install_skills.py
+python3 scripts/install_skills.py handoff-pack --rev HEAD --dest "$HOME/.agents/skills"
+# After reviewing the selection, use the same revision and destination.
+python3 scripts/install_skills.py handoff-pack --rev HEAD --dest "$HOME/.agents/skills" --apply
 ```
 
-Install every top-level skill into that user path:
-
-```bash
-skills_target="$HOME/.agents/skills"
-mkdir -p "$skills_target"
-for skill_file in */SKILL.md; do
-  skill_dir="${skill_file%/SKILL.md}"
-  cp -R "$skill_dir" "$skills_target/"
-done
-```
+Use a commit SHA for a repeatable installation. Choose a single discovery location per client. Check existing `~/.codex/skills` and project-level copies before also using `~/.agents/skills`. The [Antigravity App and CLI](https://antigravity.google/docs/skills/) can share `~/.gemini/config/skills/`. To stage a portable package for import, set `--dest` to a new temporary directory.
 
 For ChatGPT desktop, import the canonical folder or packaged skill through the Skills sidebar. ChatGPT web and mobile require a plugin-bundled skill. For project-scoped filesystem discovery, copy the canonical folder below the appropriate directory in that project, such as `<repo>/.agents/skills/`, `<repo>/.claude/skills/`, `<repo>/.gemini/skills/`, or the Antigravity project skills location. Reload or restart the host after installing or updating skills when required for discovery.
 
@@ -106,9 +100,9 @@ Read the linked skill instructions or references before changing a skill:
 
 ## Explainer HTML
 
-The same `explainer-html/` package serves Codex, Claude Code, Gemini CLI and Antigravity. Use `$explainer-html` in Codex, `/explainer-html` in Claude Code or agy, or ask Gemini CLI to use `explainer-html`. Normal HTML generation requires Node.js 22+ and a shell, with no npm installation; parsers and Archify 3.0.1 are included with licenses and pinned hashes.
+The same `explainer-html/` package serves Codex, Claude Code, Gemini CLI and Antigravity. Use `$explainer-html` in Codex, `/explainer-html` in Claude Code or agy, or ask Gemini CLI to use `explainer-html`. Normal HTML generation requires Node.js 22+ and a shell, with no npm installation; parsers and Archify 3.3.5 are included with licenses and pinned hashes.
 
-Install the complete folder at `~/.agents/skills/explainer-html/` for Codex and Gemini CLI, `~/.claude/skills/explainer-html/` for Claude Code, or `~/.gemini/antigravity-cli/skills/explainer-html/` for agy. Antigravity desktop/IDE uses `~/.gemini/config/skills/explainer-html/`. Include the bundled CLI, source, assets, references and vendor files; omit development-only `node_modules`, test outputs and caches. Run the installed `scripts/verify.mjs`, then a sample render. See [host compatibility](explainer-html/references/hosts.md) for current official sources and native skill discovery on current stable clients.
+Install the complete folder at `~/.agents/skills/explainer-html/` for Codex and Gemini CLI, `~/.claude/skills/explainer-html/` for Claude Code, or `~/.gemini/config/skills/explainer-html/` for Antigravity App and CLI. Include the bundled CLI, source, assets, references and vendor files; omit development-only `node_modules`, test outputs and caches. Run the installed `scripts/verify.mjs`, then a sample render. See [host compatibility](explainer-html/references/hosts.md) for current official sources and native skill discovery on current stable clients.
 
 Examples:
 
@@ -126,11 +120,11 @@ node explainer-html/scripts/render.mjs render explainer-html/examples/thai-video
 
 Outputs are temporary by default. `--save /absolute/path/page.html` keeps a requested copy. HTML embeds its source, styles, SVG, player and rendered audio, with no CDN or network needed to open it. Blueprint and shadcn both support light/dark/auto. Large diagrams have readable zoom, pan and a Fit overview.
 
-Mac narration uses installed Kanya/Samantha voices. Optional ElevenLabs and OpenAI-compatible endpoints use environment-only credentials. See [syntax](explainer-html/references/syntax.md), [video](explainer-html/references/video.md) and [export/recovery](explainer-html/references/export.md).
+Since 0.2.0, automatic narration uses installed macOS voices (Kanya or Samantha when available) and falls back to captions. Explicitly choose `--voice elevenlabs` or `--voice local` to send narration to a configured service. A document or key alone cannot authorize network speech. Keep credentials in the environment. See [syntax](explainer-html/references/syntax.md), [video](explainer-html/references/video.md) and [export/recovery](explainer-html/references/export.md).
 
-MP4 needs Chrome/Chromium and ffmpeg, runs in a separate worker, and returns a job ID. Commands `status`, `cancel` and `resume` manage the job. Resume checks the immutable HTML snapshot and frame hashes before reusing completed frames. Temporary checkpoints can expire; explicitly saved outputs are outside cache cleanup.
+Before export the player checks for clipped content and captions. Rerender older HTML from its source before starting a new export. MP4 needs Chrome/Chromium and ffmpeg, runs in a separate worker, and returns a job ID. Commands `status`, `cancel` and `resume` manage the job. Resume checks the immutable HTML snapshot and frame hashes before reusing completed frames. Temporary checkpoints can expire; explicitly saved outputs are outside cache cleanup.
 
-Maintainers can reproduce checks with `npm ci`, `npm run build`, `npm run check:bundle`, `node scripts/verify.mjs` and `npm test` inside `explainer-html/`. [Maintenance guidance](explainer-html/references/maintenance.md) describes browser/media acceptance. [Development checkpoint](docs/explainer-html-progress.md) records verified work and how to continue after an interruption.
+Maintainers can reproduce checks with `npm ci --ignore-scripts`, `npm run check:bundle`, `node scripts/verify.mjs` and `npm test` inside `explainer-html/`. [Maintenance guidance](explainer-html/references/maintenance.md) describes browser/media acceptance. [Development checkpoint](docs/explainer-html-progress.md) records verified work and how to continue after an interruption.
 
 ## Handoff Pack Examples
 
@@ -151,7 +145,15 @@ Maintainers can reproduce checks with `npm ci`, `npm run build`, `npm run check:
 
 ## Validate Skills
 
-Validate every top-level skill:
+The default command checks all top-level skills. Without PyYAML it explicitly reports a partial check of simple fields and Markdown links. For the full developer checks use a virtual environment and install Git, Go and Kustomize for the example tests.
+
+```bash
+python3 -m pip install -r requirements-dev.txt
+python3 scripts/validate_skill.py --all --full
+python3 -m unittest discover -s tests
+```
+
+Run the [Thai and English behavior checks](docs/skill-behavior.md) separately in a fresh host session. Use this quick check in the current environment.
 
 ```bash
 python3 scripts/validate_skill.py --all
@@ -215,29 +217,18 @@ If the system skill path differs, locate `skill-creator/scripts/init_skill.py` i
 
 ## Update an Existing Installation
 
-After pulling repository changes, copy the canonical folders into the same host discovery path used for installation, or use symlinks so a checkout update is reflected automatically. Preserve any local customizations before replacing an installed copy, then reload the host when required.
+First preview the desired SHA. The installer reports new, unchanged and differing copies. A conflict, including a symlink or extra file, blocks the entire selection before installation (exit 2). Back up the previous folder outside every discovery directory, compare personal edits, then install to a vacant destination. Never overlay two versions. Repeating a successful install should report unchanged. Verify from another working directory and check native discovery. To roll back, move the new copy aside and restore the backup to its original path.
 
 ## Publish to GitHub
 
-If this folder is not a Git repository yet:
+Check the branch and intended paths. Stage only reviewed files, including regenerated bundles and notices when applicable. Keep unrelated workspace files out of the commit.
 
 ```bash
-git init
-git branch -M main
-git remote add origin https://github.com/Napat/skills.git
+git status --short --branch
+git add -- README.md scripts/validate_skill.py
+git diff --cached --stat
+git diff --cached --check
+git diff --cached
 ```
 
-Commit and push:
-
-```bash
-git add .
-git commit -m "Update Agent Skills"
-git push -u origin main
-```
-
-If the remote already exists, use:
-
-```bash
-git remote -v
-git push
-```
+After validation, commit the reviewed paths on a topic branch. Push that branch when authorized and open a draft pull request for review.

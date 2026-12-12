@@ -20,12 +20,12 @@ Build regenerates the CLI and source manifest. check:bundle builds in memory and
 Browser/media tests use development-only Playwright and temporary outputs. Browser processes and macOS speech services may require execution outside a restrictive sandbox.
 
 ```bash
-npx playwright install webkit
+npx playwright install chromium webkit
 npm run test:browser
 npm run test:media
 ```
 
-PLAYWRIGHT_BROWSERS_PATH selects the browser cache. EXPLAINER_HTML_TEST_DIR and EXPLAINER_HTML_MEDIA_DIR select temporary evidence directories. Media tests need Kanya/Samantha on macOS, Chrome, ffmpeg and ffprobe. Live ElevenLabs or local requests require EXPLAINER_HTML_TEST_REMOTE=1 and explicit provider configuration. By default network providers are tested with mocks only.
+Browser tests use the local Chrome app on macOS or Playwright Chromium elsewhere. Override with EXPLAINER_HTML_CHROME. PLAYWRIGHT_BROWSERS_PATH selects the browser cache. EXPLAINER_HTML_TEST_DIR and EXPLAINER_HTML_MEDIA_DIR select temporary evidence directories. Media tests need Kanya/Samantha on macOS, Chrome, ffmpeg and ffprobe. Live ElevenLabs or local requests require EXPLAINER_HTML_TEST_REMOTE=1 and explicit provider configuration. By default network providers are tested with mocks only.
 
 Acceptance layers:
 
