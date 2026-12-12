@@ -9,8 +9,7 @@ Archify 3.0.1 commit: 2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c. vendor/archify.l
 In the skill directory:
 
 ```bash
-npm ci
-npm run build
+npm ci --ignore-scripts
 npm run check:bundle
 node scripts/verify.mjs
 npm test

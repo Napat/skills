@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "bundle": "50295d2a40a9cc5f146533c8988b0de3411b6c0e671399fbf5e36ec970123ffc",
+  "bundle": "6c6089758f120be24b23b8469129e24779f48d56b2fd0f840d98dbcc310feeb4",
   "inputs": {
     "assets/player.js": "4d6631f991bd74958c37e8769779174130e327acebe4bc5ce18078f261ca344d",
     "assets/style.css": "d9a129c775b5771c8ba43931f9fe560773cca8fd6550036dcaf2e95b6e6755e7",
-    "package-lock.json": "03bac24e9de12b469096b9262f46cd6f05fcaa3db261c48bb3e645ffbf5c61f2",
-    "package.json": "9915f237bf0890fbe47e90593326ec94ba73fe2f0d6dc640e52e87ceb1238c16",
+    "package-lock.json": "e7600bc1285bfe5ef54db400af9357f23a0051317c0753615de4c3ba2c192904",
+    "package.json": "291b969f51de0edd3b8796354da4c3981e702e3bcfc941bdb341768fc26f13d9",
     "scripts/build.mjs": "7aba58d26bfa04599306dbe481bd8623c62a1fecea99eede432d32c9c4c95755",
     "src/browser.mjs": "13674578359a2655ac5d0132729eef0de03b7958457431535a66c1bb1986f594",
     "src/cache.mjs": "32c75d777d5ddf552b76a7de1714863d6a68a88c264d254c7501aa9a6872641b",
