@@ -4,8 +4,9 @@
 
 | Area | Result |
 | --- | --- |
-| Portable package | Node 22.23.1 and 26.15.0 passed 16 tests each. From a Git archive, npm 12.2.3 installed the lockfile without scripts. The committed bundle matched source before any rebuild. The verifier checked 15 inputs, 94 Archify files and 31 local links. |
+| Portable package | Node 22.23.1 and 26.15.0 passed 17 tests each. From a Git archive, npm 12.2.3 installed the lockfile without scripts. The committed bundle matched source before any rebuild. The verifier checked 15 inputs, 94 Archify files and 31 local links. |
 | Upstream | [Archify 3.3.5](https://github.com/tt-a1i/archify/releases/tag/v3.3.5) release ZIP SHA-256 matched its published digest. The lock records release bytes, including packaged metadata. Preserve Apache-2.0, NOTICE, historical MIT and the bundled third-party notices. |
+| Concurrent renders | A disappearing temporary file during cache collection reproduced an intermittent ENOENT. The regression fixture now passes. Twenty rounds of six simultaneous renders on Node 26 preserved each manifest and source. |
 | Offline browsers | Chrome and Playwright WebKit passed 36 combinations of six fixtures and three widths. The tests check SVG identifiers, endpoint references, visible node geometry, themes, keyboard control, seeking, reduced motion, first-beat continuity, captions, code and tables. |
 | Visual comparison | With the same browsers and npm dependencies, all 40 screenshot pairs had matching dimensions. The largest pixel difference was 0.38% of one image, including the new footer version. The repeated-label and cycle fixtures kept their node boxes, endpoints and viewBoxes. Return routes changed. Small pixel differences also occurred across runs on the same version. |
 | Speech and export | Kanya and Samantha, H.264/AAC, 1920×1080 at 30 fps, three MP4 probes, cancellation, interruption, timeout, encoder failure and resume passed. A long scene stopped at frame zero with the previous output intact. Remote speech providers were mocked. |

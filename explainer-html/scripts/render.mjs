@@ -7475,13 +7475,15 @@ function cacheRoot(env = process.env) {
   fs2.mkdirSync(root, { recursive: true, mode: 448 });
   const marker = path2.join(root, ".explainer-html-cache");
   if (!fs2.existsSync(marker)) {
-    if (fs2.readdirSync(root).length) throw new Error("Choose an empty cache directory; this directory is not owned by explainer-html");
+    if (fs2.readdirSync(root).length && !fs2.existsSync(marker)) throw new Error("Choose an empty cache directory; this directory is not owned by explainer-html");
     try {
       fs2.writeFileSync(marker, "explainer-html-cache-v1\n", { flag: "wx", mode: 384 });
     } catch (e) {
       if (e.code !== "EEXIST") throw e;
     }
   }
+  for (let retry = 0; retry < 5 && fs2.lstatSync(marker).size === 0; retry++)
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
   if (!fs2.lstatSync(marker).isFile() || fs2.readFileSync(marker, "utf8") !== "explainer-html-cache-v1\n") throw new Error("Invalid cache ownership marker");
   for (const name of ["runs", "audio", "jobs"]) {
     const p = path2.join(root, name);
@@ -7514,10 +7516,19 @@ function finishRun(run2, status2 = "completed") {
   writeManifest(run2.dir, run2.meta);
 }
 function sizeOf(p) {
-  const s = fs2.lstatSync(p);
-  if (s.isSymbolicLink()) return 0;
+  const s = fs2.lstatSync(p, { throwIfNoEntry: false });
+  if (!s || s.isSymbolicLink()) return 0;
   if (s.isFile()) return s.size;
-  if (s.isDirectory()) return fs2.readdirSync(p).reduce((sum, name) => sum + sizeOf(path2.join(p, name)), 0);
+  if (s.isDirectory()) {
+    let files;
+    try {
+      files = fs2.readdirSync(p);
+    } catch (error) {
+      if (error.code === "ENOENT") return 0;
+      throw error;
+    }
+    return files.reduce((sum, name) => sum + sizeOf(path2.join(p, name)), 0);
+  }
   return 0;
 }
 function collect(root, { now = Date.now(), ttl = TTL, maxBytes = MAX_BYTES, dryRun = false } = {}) {
@@ -7525,7 +7536,7 @@ function collect(root, { now = Date.now(), ttl = TTL, maxBytes = MAX_BYTES, dryR
   let protectedBytes = 0;
   for (const kind of ["runs", "jobs"]) for (const name of fs2.readdirSync(path2.join(root, kind))) {
     const p = path2.join(root, kind, name);
-    if (!fs2.lstatSync(p).isDirectory()) continue;
+    if (!fs2.lstatSync(p, { throwIfNoEntry: false })?.isDirectory()) continue;
     const m = readManifest(p);
     if (m?.owner !== "explainer-html") continue;
     const bytes2 = sizeOf(p), protectedEntry = ["running", "queued"].includes(m.status) && alive(m.pid);
@@ -7534,8 +7545,8 @@ function collect(root, { now = Date.now(), ttl = TTL, maxBytes = MAX_BYTES, dryR
   }
   for (const name of fs2.readdirSync(path2.join(root, "audio"))) {
     if (!/^[a-f0-9]{64}\.wav$/.test(name)) continue;
-    const p = path2.join(root, "audio", name), s = fs2.lstatSync(p);
-    if (s.isFile()) entries.push({ path: p, bytes: s.size, lastUsed: s.mtimeMs });
+    const p = path2.join(root, "audio", name), s = fs2.lstatSync(p, { throwIfNoEntry: false });
+    if (s?.isFile()) entries.push({ path: p, bytes: s.size, lastUsed: s.mtimeMs });
   }
   entries.sort((a, b) => a.lastUsed - b.lastUsed);
   let bytes = protectedBytes + entries.reduce((n, e) => n + e.bytes, 0);

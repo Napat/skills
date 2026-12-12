@@ -117,11 +117,39 @@ test('cache eviction protects active jobs and saved files, never follows symlink
     assert.throws(()=>cacheRoot({EXPLAINER_HTML_CACHE_DIR:path.join(root,'runs','outside')}),/symlink/);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('cache collection tolerates entries renamed during a directory scan',t=>{
+  const dir=temp(),root=cacheRoot({EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')});
+  try{
+    const active=makeRun(root),list=fs.readdirSync;
+    const vanished=new Map([[path.join(root,'runs'),'finished'],[active.dir,'source.md.inflight.tmp'],
+                            [path.join(root,'audio'),'a'.repeat(64)+'.wav']]);
+    const scan=t.mock.method(fs,'readdirSync',(folder,...args)=>{
+      const items=list(folder,...args);
+      if(vanished.has(folder))items.push(vanished.get(folder));
+      return items;
+    });
+    const result=collect(root,{maxBytes:0});
+    assert.ok(result.protectedBytes>0);assert.deepEqual(result.removed,[]);
+    scan.mock.restore();
+    assert.ok(fs.existsSync(path.join(active.dir,'manifest.json')));
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('bundle operates from a relocated portable package without node_modules',async()=>{
   const dir=temp();try{const copy=path.join(dir,'portable skill');fs.cpSync(ROOT,copy,{recursive:true,filter:p=>!p.includes('node_modules')&&!p.includes('test-results')});const out=await run(process.execPath,[path.join(copy,'scripts/render.mjs'),'render',path.join(copy,'examples/components.md'),'--json'],{env:{...process.env,EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')}});assert.equal(JSON.parse(out.stdout).validation.structural,'passed');}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('concurrent invocations keep independent manifests and complete outputs',async()=>{
-  const dir=temp();try{const root=cacheRoot({EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')}),env={...process.env,EXPLAINER_HTML_CACHE_DIR:root};const outputs=await Promise.all([1,2,3].map(()=>run(process.execPath,[path.join(ROOT,'scripts/render.mjs'),'render',path.join(ROOT,'examples/components.md'),'--json'],{env})));assert.equal(new Set(outputs.map(o=>JSON.parse(o.stdout).html)).size,3);}finally{fs.rmSync(dir,{recursive:true,force:true});}
+  const dir=temp(),env={...process.env,EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')};
+  try{
+    const outputs=await Promise.all(Array.from({length:6},()=>run(process.execPath,
+      [path.join(ROOT,'scripts/render.mjs'),'render',path.join(ROOT,'examples/components.md'),'--json'],{env})));
+    const receipts=outputs.map(o=>JSON.parse(o.stdout));
+    assert.equal(new Set(receipts.map(r=>r.html)).size,6);
+    for(const r of receipts){
+      const manifest=JSON.parse(fs.readFileSync(path.join(path.dirname(r.html),'manifest.json'),'utf8'));
+      assert.equal(manifest.id,r.id);assert.equal(manifest.status,'completed');
+      assert.equal(inspectHtml(fs.readFileSync(r.html,'utf8')).data.source,fixture('components'));
+    }
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
 test('credentials and documents cannot opt into network narration',async()=>{
