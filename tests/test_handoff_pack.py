@@ -550,6 +550,13 @@ class ValidatorTests(unittest.TestCase):
             self.assertEqual(self.validate_content(explained).returncode, 0)
             self.assertEqual(self.validate_content(explained, "--strict").returncode, 1)
 
+    def test_later_validation_tables_also_require_evidence(self) -> None:
+        row = "| `python3 -m unittest` | `.` | Passed | 12 tests passed |"
+        extra = "\n\n| Command | Working Directory | Status | Result |\n| --- | --- | --- | --- |\n"
+        for second in ("| `go test` | `.` | Passed | |", "| `go test` | `.` | Failed |"):
+            content = valid_handoff().replace(row, row + extra + second)
+            self.assertEqual(self.validate_content(content).returncode, 1)
+
     def test_invalid_test_status_is_error_and_failed_is_allowed(self) -> None:
         invalid = valid_handoff().replace("| Passed |", "| Success |")
         failed = valid_handoff().replace("| Passed |", "| Failed |")

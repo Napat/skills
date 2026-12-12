@@ -70,6 +70,7 @@ def choose_golang_alpine_tag(go_patch: str, alpine_minor: str, timeout: float) -
         try:
             runtime = fetch_json(url, timeout)
         except HTTPError as exc:
+            exc.close()
             if exc.code == 404:
                 continue
             raise
@@ -116,6 +117,8 @@ def main() -> int:
     try:
         print(json.dumps(resolve(args.timeout), indent=2, sort_keys=True))
     except (OSError, RuntimeError, KeyError, TypeError, ValueError, AttributeError) as exc:
+        if isinstance(exc, HTTPError):
+            exc.close()
         print(f"resolve_versions.py: {exc}", file=sys.stderr)
         return 1
     return 0

@@ -491,47 +491,28 @@ def _validate_test_table(
     errors: list[Finding],
     warnings: list[Finding],
 ) -> None:
-    contract_line = section_line
-    data_rows: list[tuple[int, list[str]]] | None = None
-
+    data_rows: list[tuple[int, list[str]]] = []
+    found = False
     for index, (line_number, line) in enumerate(visible_lines):
         cells = _table_cells(line)
         if cells is None or not _is_test_table_header(cells):
             continue
-        contract_line = line_number
-        if index + 1 >= len(visible_lines):
-            continue
-        separator_line_number, separator_line = visible_lines[index + 1]
-        if separator_line_number != line_number + 1:
-            continue
-        separator = _table_cells(separator_line)
-        if not _is_test_table_separator(separator):
-            continue
-
-        candidate_rows: list[tuple[int, list[str]]] = []
-        previous_line_number = separator_line_number
-        for row_line_number, row_line in visible_lines[index + 2 :]:
-            if row_line_number != previous_line_number + 1:
+        found = True
+        rows = []
+        for offset, (number, text) in enumerate(visible_lines[index + 1:], 1):
+            if number != line_number + offset:
                 break
-            row_cells = _table_cells(row_line)
-            if row_cells is None:
+            row = _table_cells(text)
+            if row is None:
                 break
-            candidate_rows.append((row_line_number, row_cells))
-            previous_line_number = row_line_number
+            rows.append((number, row))
+        if len(rows) < 2 or not _is_test_table_separator(rows[0][1]) or any(len(row) != 4 for _, row in rows):
+            errors.append(Finding("invalid-test-status", "Expected a separator and four-column validation rows.", line_number))
+            continue
+        data_rows.extend(rows[1:])
 
-        if candidate_rows and all(len(row_cells) == 4 for _, row_cells in candidate_rows):
-            data_rows = candidate_rows
-            break
-
-    if data_rows is None:
-        errors.append(
-            Finding(
-                "invalid-test-status",
-                "Validation results must use a four-column Command, Working Directory, Status, and Result table with a separator and at least one data row.",
-                contract_line,
-            )
-        )
-        return
+    if not found:
+        errors.append(Finding("invalid-test-status", "Provide a Command, Working Directory, Status and Result table.", section_line))
 
     for line_number, cells in data_rows:
         status = cells[2]
