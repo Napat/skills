@@ -26,7 +26,7 @@ npm run test:browser
 npm run test:media
 ```
 
-PLAYWRIGHT_BROWSERS_PATH selects the browser cache. EXPLAINER_HTML_TEST_DIR and EXPLAINER_HTML_MEDIA_DIR select temporary evidence directories. Media tests need Kanya/Samantha on macOS, Chrome, ffmpeg and ffprobe. Configured ElevenLabs/local providers get live tests; absent configuration is reported separately from mocked contract checks.
+PLAYWRIGHT_BROWSERS_PATH selects the browser cache. EXPLAINER_HTML_TEST_DIR and EXPLAINER_HTML_MEDIA_DIR select temporary evidence directories. Media tests need Kanya/Samantha on macOS, Chrome, ffmpeg and ffprobe. Live ElevenLabs or local requests require EXPLAINER_HTML_TEST_REMOTE=1 and explicit provider configuration. By default network providers are tested with mocks only.
 
 Acceptance layers:
 

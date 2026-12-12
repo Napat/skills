@@ -7378,7 +7378,7 @@ import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 var ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-var VERSION = "0.1.0";
+var VERSION = "0.2.0";
 var hash = (data) => createHash("sha256").update(data).digest("hex");
 var esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var jsonText = (value) => JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -17742,7 +17742,7 @@ function timeline(sections, durations) {
 async function requestSpeech(url, body, { key, fetchImpl = fetch, timeout = 6e4, eleven = false } = {}) {
   let res;
   try {
-    res = await fetchImpl(url, { method: "POST", headers: { "Content-Type": "application/json", ...key ? eleven ? { "xi-api-key": key } : { Authorization: `Bearer ${key}` } : {} }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
+    res = await fetchImpl(url, { method: "POST", redirect: "error", headers: { "Content-Type": "application/json", ...key ? eleven ? { "xi-api-key": key } : { Authorization: `Bearer ${key}` } : {} }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
   } catch {
     throw new Error("Speech provider connection failed or timed out");
   }
@@ -17777,7 +17777,7 @@ async function elevenProvider(env, lang, fetchImpl) {
   if (!env.ELEVENLABS_API_KEY) return null;
   let response;
   try {
-    response = await fetchImpl("https://api.elevenlabs.io/v1/models", { headers: { "xi-api-key": env.ELEVENLABS_API_KEY }, signal: AbortSignal.timeout(1e4) });
+    response = await fetchImpl("https://api.elevenlabs.io/v1/models", { redirect: "error", headers: { "xi-api-key": env.ELEVENLABS_API_KEY }, signal: AbortSignal.timeout(1e4) });
   } catch {
     throw new Error("Cannot inspect ElevenLabs language support");
   }
@@ -17799,23 +17799,30 @@ async function elevenProvider(env, lang, fetchImpl) {
 function localProvider(env, lang, fetchImpl = fetch) {
   if (!env.EXPLAINER_HTML_TTS_URL) return null;
   const base = new URL(env.EXPLAINER_HTML_TTS_URL);
-  if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) throw new Error("TTS URL must use HTTP(S) without embedded credentials");
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
+  if (base.protocol !== "https:" && !(loopback && base.protocol === "http:") || base.username || base.password || /[?#]/.test(base.href))
+    throw new Error("TTS URL requires HTTPS or loopback HTTP, without credentials, query or fragment");
   const url = base.href.replace(/\/$/, "") + "/v1/audio/speech";
   const options = { ...env.EXPLAINER_HTML_TTS_MODEL ? { model: env.EXPLAINER_HTML_TTS_MODEL } : {}, ...env.EXPLAINER_HTML_TTS_VOICE ? { voice: env.EXPLAINER_HTML_TTS_VOICE } : {}, response_format: "wav", stream: false };
   return { name: "local", identity: `local:${url}:${JSON.stringify(options)}:${lang}`, async synth(input) {
     return decodeWav(await requestSpeech(url, { ...options, input }, { key: env.EXPLAINER_HTML_TTS_API_KEY, fetchImpl, timeout: 6e4 }));
   } };
 }
-async function narration(doc, root, { env = process.env, fetchImpl = fetch, providers } = {}) {
+async function narration(doc, root, { env = process.env, fetchImpl = fetch, providers, requestedVoice } = {}) {
   const beats = doc.sections.flatMap((s) => s.beats), warnings = [];
   const fallback = () => ({ provider: "captions", warnings, timeline: timeline(doc.sections, beats.map((b) => b.duration || estimate(b.narration, doc.meta.lang))), audio: null });
-  if (!doc.meta.video || doc.meta.voice === "off") return fallback();
+  const voice = requestedVoice ?? doc.meta.voice;
+  if (!doc.meta.video || voice === "off") return fallback();
+  if (["local", "elevenlabs"].includes(voice) && requestedVoice !== voice) {
+    warnings.push("Network narration requires explicit --voice " + voice + ". Using captions only.");
+    return fallback();
+  }
   const factories = providers || { elevenlabs: () => elevenProvider(env, doc.meta.lang, fetchImpl), local: () => localProvider(env, doc.meta.lang, fetchImpl), system: () => systemProvider(doc.meta.lang) };
-  const choices = doc.meta.voice === "auto" ? ["elevenlabs", "local", "system"] : [doc.meta.voice];
+  const choices = voice === "auto" ? ["system"] : [voice];
   for (const choice2 of choices) try {
     const provider = await factories[choice2]?.();
     if (!provider) {
-      if (doc.meta.voice !== "auto") throw new Error(`Provider ${choice2} is unavailable`);
+      if (voice !== "auto") throw new Error(`Provider ${choice2} is unavailable`);
       continue;
     }
     const clips = [];
@@ -17840,8 +17847,8 @@ async function narration(doc, root, { env = process.env, fetchImpl = fetch, prov
     timings.scenes.flatMap((s) => s.beats).forEach((b, i) => track.set(clips[i], Math.round(b.start * RATE)));
     return { provider: choice2, warnings, timeline: timings, audio: wav(track) };
   } catch (e) {
-    if (doc.meta.voice !== "auto") throw new ExplainError(`${choice2}: ${e.message}`, { component: "tts", code: "tts-failed", hint: "Fix provider configuration or select --voice off for captions." });
-    warnings.push(`${choice2} unavailable: ${e.message}; using the next provider.`);
+    if (voice !== "auto") throw new ExplainError(`${choice2}: ${e.message}`, { component: "tts", code: "tts-failed", hint: "Fix provider configuration or select --voice off for captions." });
+    warnings.push(`${choice2} unavailable: ${e.message}.`);
   }
   warnings.push("No speech provider is available; captions only.");
   return fallback();
@@ -17963,6 +17970,8 @@ async function openBrowser(file, profile, { signal, env = process.env } = {}) {
     }
     if (!ready) throw new Error("HTML player failed to initialize");
     await evaluate("window.explainerHtml.ready.then(()=>window.explainerHtml.setExport(true))");
+    const issue = await evaluate("window.explainerHtml.checkExportLayout()");
+    if (issue) throw new Error(issue);
     return { close, evaluate, async frame(time) {
       await evaluate(`window.explainerHtml.renderAt(${Number(time)})`);
       const r = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false, fromSurface: true });
@@ -18030,17 +18039,22 @@ function enqueue(root, file, { save } = {}) {
   const html = fs7.readFileSync(file, "utf8"), { data } = inspectHtml(html);
   if (!data.meta.video) fail("MP4 requires video: on", { component: "export" });
   const id = randomUUID3(), dir = path7.join(root, "jobs", id);
-  fs7.mkdirSync(dir, { mode: 448 });
-  fs7.mkdirSync(path7.join(dir, "frames"));
   const snapshot = path7.join(dir, "snapshot.html");
-  atomicWrite(snapshot, html);
   const duration = data.timeline.duration, totalFrames = Math.ceil(duration * 30);
   if (!Number.isFinite(duration) || duration <= 0 || duration > 3600) fail("Export duration must be between 0 and 3600 seconds", { component: "export" });
   const output = save ? path7.resolve(save) : path7.join(dir, "output.mp4");
   if (path7.extname(output).toLowerCase() !== ".mp4") fail("MP4 output must end in .mp4", { component: "export" });
   if (save && output.startsWith(root + path7.sep)) fail("--save must be outside the temporary cache", { component: "export" });
   const m = { owner: "explainer-html", id, status: "created", pid: null, created: Date.now(), lastUsed: Date.now(), source: path7.resolve(file), snapshot, snapshotHash: hash(html), output, persistent: Boolean(save), duration, totalFrames, nextFrame: 0, phase: "frames", fps: 30, width: 1920, height: 1080 };
-  writeManifest(dir, m);
+  fs7.mkdirSync(dir, { mode: 448 });
+  try {
+    fs7.mkdirSync(path7.join(dir, "frames"));
+    atomicWrite(snapshot, html);
+    writeManifest(dir, m);
+  } catch (error) {
+    fs7.rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
   return { ...startWorker(root, dir, m), jobDir: dir };
 }
 function resume(root, id) {
@@ -18126,8 +18140,8 @@ async function worker(root, id) {
     persist();
     if (next < m.totalFrames) {
       const profile = path7.join(dir, `browser-${randomUUID3()}`);
-      browser = await openBrowser(m.snapshot, profile, { signal: controller.signal });
       try {
+        browser = await openBrowser(m.snapshot, profile, { signal: controller.signal });
         for (let i = next; i < m.totalFrames; i++) {
           check();
           const buffer = await browser.frame(i / 30), file = path7.join(frameDir, `${String(i).padStart(8, "0")}.png`);
@@ -18137,7 +18151,7 @@ async function worker(root, id) {
           if (i % 15 === 0 || i === m.totalFrames - 1) persist();
         }
       } finally {
-        await browser.close();
+        await browser?.close();
         browser = null;
         fs7.rmSync(profile, { recursive: true, force: true });
       }
@@ -18233,7 +18247,7 @@ Validation: ${value.validation.structural}; narration: ${value.provider}${value.
     atomicWrite(preview, partial.html);
     let media;
     try {
-      media = await narration(prepared.doc, root);
+      media = await narration(prepared.doc, root, { requestedVoice: values.voice });
     } catch (e) {
       e.preview = preview;
       throw e;

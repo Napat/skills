@@ -32,6 +32,8 @@ export async function openBrowser(file,profile,{signal,env=process.env}={}){
     for(let i=0;i<100;i++){if(await evaluate('Boolean(window.explainerHtml)')){ready=true;break;}await wait(100);}
     if(!ready)throw new Error('HTML player failed to initialize');
     await evaluate('window.explainerHtml.ready.then(()=>window.explainerHtml.setExport(true))');
+    const issue=await evaluate('window.explainerHtml.checkExportLayout()');
+    if(issue)throw new Error(issue);
     return {close,evaluate,async frame(time){await evaluate(`window.explainerHtml.renderAt(${Number(time)})`);const r=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true});return Buffer.from(r.data,'base64');}};
   }catch(e){await close();throw e;}
 }

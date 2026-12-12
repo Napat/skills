@@ -12,7 +12,7 @@ Turn a concise semantic explanation into an interactive HTML file. The bundled c
 
 Start from the reader's question and the evidence available. Keep one idea per section. Use architecture for relationships, sequence for time-ordered messages, trees for hierarchy, and tables for comparisons. State assumptions as assumptions; a polished diagram is not evidence that a system behaves that way. Do not invent measurements or blanket operational rules. Label illustrative values and architecture choices as assumptions.
 
-Read [syntax.md](references/syntax.md) when authoring a spec. Match the user's language (Thai and English supported in this release). Defaults are shadcn, auto color mode, video off. Use a narrated player when requested; read [video.md](references/video.md) for beats and voices. MP4 is a separate requested export; read [export.md](references/export.md).
+Read [syntax.md](references/syntax.md) when authoring a spec. Match the user's language (Thai and English supported in this release). Defaults are shadcn, auto color mode, video off. Use a narrated player when requested; read [video.md](references/video.md) for beats and voices. Auto uses installed system voices or captions. Never transmit narration on the strength of a spec or configured key. Only pass --voice elevenlabs or --voice local after the user explicitly chooses that destination. MP4 is a separate requested export; read [export.md](references/export.md).
 
 ## Compile the explanation
 

@@ -15,7 +15,7 @@ const morphSpec='---\ntitle: Continuity\nvideo: on\nvoice: off\n---\n'+['LR','TB
 fs.writeFileSync(path.join(dir,'morph.md'),morphSpec);files.morph=JSON.parse((await run(process.execPath,[path.join(ROOT,'scripts/render.mjs'),'render',path.join(dir,'morph.md'),'--json'],{env})).stdout).html;
 const results=[],screens=[];
 for(const [name,type]of [['chromium',chromium],['webkit',webkit]]){
-  const browser=await type.launch(name==='chromium'?{executablePath:process.env.EXPLAINER_HTML_CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true}:{headless:true});
+  const browser=await type.launch(name==='chromium'?{executablePath:process.env.EXPLAINER_HTML_CHROME||(process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':chromium.executablePath()),headless:true}:{headless:true});
   try{
     for(const width of [390,768,1440]){
       // WebKit 26.6's offline flag rejects even a minimal local file on macOS.
@@ -50,6 +50,13 @@ for(const [name,type]of [['chromium',chromium],['webkit',webkit]]){
           }),'Cache-hit overview cropped a component');
         }
         if(fixture==='thai-video'){
+          const jump=await page.evaluate(()=>{
+            const api=window.explainerHtml,start=api.data.timeline.scenes[1].beats[0].start;
+            const view=t=>{api.seek(t);return document.querySelector('#scene-2 svg').getAttribute('viewBox').split(' ').map(Number);};
+            const before=view(start-.001),after=view(start+.001);
+            return Math.max(...before.map((n,i)=>Math.abs(n-after[i])));
+          });
+          assert.ok(jump<1,'Camera jumped at the first beat by '+jump);
           await page.evaluate(()=>window.explainerHtml.seek(window.explainerHtml.data.timeline.scenes[1].beats[0].start+.7));assert.equal((await page.evaluate(()=>window.explainerHtml.state())).scene,'scene-2');
           assert.ok(await page.evaluate(()=>{const scene=document.querySelector('#scene-2'),frame=scene.querySelector('.diagram-scroll').getBoundingClientRect();return ['api','cache','database'].every(id=>{const b=scene.querySelector(`[data-node-id="${id}"]`).getBoundingClientRect();return b.left>=frame.left-1&&b.right<=frame.right+1&&b.top>=frame.top-1&&b.bottom<=frame.bottom+1;});}),'Camera cropped a focused node');
           const view=await page.locator('#scene-2 svg').getAttribute('viewBox');await page.locator('#scene-2 [data-zoom=in]').click();assert.notEqual(await page.locator('#scene-2 svg').getAttribute('viewBox'),view);await page.locator('#scene-2 .diagram-scroll').focus();await page.keyboard.press('ArrowRight');assert.equal((await page.evaluate(()=>window.explainerHtml.state())).playing,false);await page.locator('#scene-2 [data-zoom=reset]').click();assert.equal(await page.locator('#scene-2 svg').getAttribute('viewBox'),view);await page.locator('#scene-2 [data-node-id=api]').focus();await page.keyboard.press('Space');assert.equal((await page.evaluate(()=>window.explainerHtml.state())).playing,false);

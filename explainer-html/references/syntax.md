@@ -21,7 +21,7 @@ lang: th             # th or en; inferred if omitted
 theme: shadcn        # shadcn or blueprint
 mode: auto           # auto, light or dark
 video: off           # on enables player; every scene then needs beats
-voice: auto          # auto, elevenlabs, local, system or off
+voice: auto          # auto, system or off. Network voices require a CLI flag
 ```
 
 Surround frontmatter with `---` lines. CLI theme, mode and voice override these fields. Unknown frontmatter keys, unsupported schema versions, duplicate YAML keys and YAML aliases are errors. Maximum spec size is 2 MiB.

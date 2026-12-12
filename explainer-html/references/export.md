@@ -41,3 +41,5 @@ Owned cache directories: runs, audio, jobs. Default budget: 512 MiB/72 hours usi
 Stopped jobs remain resumable while temporary files exist. For a long pause, preserve the spec at a user-approved destination and retain the job ID in task progress. OS cleanup/eviction can remove checkpoints; they are not a permanent archive.
 
 For interrupted compilation, locate source.md, optional preview.html, result.json and manifest.json in the returned run directory. Rerun the source; cached audio is reused. Never infer completion from a partial frame/audio file. Report the usable HTML separately when MP4 fails.
+
+Before capturing frames the worker checks every scene, title and caption at 1920×1080 after fonts load. A size error identifies the scene. Split the content or shorten long rows, rerender and start a new export. Saved HTML and any previous MP4 stay intact. Older HTML remains viewable. When the player or stylesheet changes, render from the original spec again before exporting instead of resuming an older snapshot.

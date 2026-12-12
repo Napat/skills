@@ -36,7 +36,7 @@ async function main(){
     const previewMedia=await narration({...prepared.doc,meta:{...prepared.doc.meta,voice:'off'}},root);
     partial=compose(prepared,previewMedia);const preview=path.join(run.dir,'preview.html');atomicWrite(preview,partial.html);
     let media;
-    try{media=await narration(prepared.doc,root);}catch(e){e.preview=preview;throw e;}
+    try{media=await narration(prepared.doc,root,{requestedVoice:values.voice});}catch(e){e.preview=preview;throw e;}
     const result=compose(prepared,media),file=values.save?path.resolve(values.save):path.join(run.dir,'explanation.html');atomicWrite(file,result.html);
     const receipt={id:run.id,html:file,preview,source:path.join(run.dir,'source.md'),persistent:Boolean(values.save),provider:media.provider,duration:prepared.doc.meta.video?media.timeline.duration:null,warnings:result.data.warnings,validation:result.validation};atomicWrite(path.join(run.dir,'result.json'),JSON.stringify(receipt,null,2));run.meta.html=file;finishRun(run);print(receipt);
   }catch(e){finishRun(run,'failed');throw e;}
