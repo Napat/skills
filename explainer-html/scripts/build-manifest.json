@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "bundle": "6c6089758f120be24b23b8469129e24779f48d56b2fd0f840d98dbcc310feeb4",
+  "bundle": "8a0f340f63addd68b723a45de9aad42c9f3004ea3fcbd25d0854ed191acefeb2",
   "inputs": {
     "assets/player.js": "4d6631f991bd74958c37e8769779174130e327acebe4bc5ce18078f261ca344d",
     "assets/style.css": "d9a129c775b5771c8ba43931f9fe560773cca8fd6550036dcaf2e95b6e6755e7",
@@ -10,9 +10,9 @@
     "src/browser.mjs": "13674578359a2655ac5d0132729eef0de03b7958457431535a66c1bb1986f594",
     "src/cache.mjs": "32c75d777d5ddf552b76a7de1714863d6a68a88c264d254c7501aa9a6872641b",
     "src/cli.mjs": "7f9485911783a87df0c4b25a4ed84aa73e7f6beb66f4937f75d527e399f364f0",
-    "src/compile.mjs": "d1fccf57138577fa3120aa233c62494f847d4109ab5d92cf0bc0dc96d6d733ba",
+    "src/compile.mjs": "baab4f3ce6a7e5973a188eee65578c25f8c38f9b458a6a9f46658dae84f572ea",
     "src/components.mjs": "e2f4d76acbc51e744e172f355bc87d543d76c345ca5692d26cf27b254114f2fb",
-    "src/diagram.mjs": "baa2f4460737c51557caa40670d702c38f0bb9a056bb6444799cb2f79a24a017",
+    "src/diagram.mjs": "f22b843ed53bb69595a8cd51b98f3d44df8cd1f987e8072e1d7a36c7f698e836",
     "src/jobs.mjs": "7e41c574a866aed6181bafb777da0e389651c6c7a15bc61ec185fa3bedf3f3a6",
     "src/parse.mjs": "d9c112e56e3a3bc02f3335827803f51f52fad4e1d227794c8a39de3742206ee3",
     "src/tts.mjs": "d01359727d07729806e93561133b9d8129bc7386485c69cb09b8cd16aad28ac9",

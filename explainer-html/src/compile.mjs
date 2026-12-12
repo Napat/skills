@@ -5,7 +5,7 @@ import { parse as parseHtml } from 'parse5';
 import { ROOT, VERSION, esc, jsonText, fail, hash } from './util.mjs';
 import { parse } from './parse.mjs';
 import { markdown, renderSimple } from './components.mjs';
-import { renderDiagram } from './diagram.mjs';
+import { ARCHIFY_VERSION, renderDiagram } from './diagram.mjs';
 
 const attr=(n,key)=>n.attrs?.find(a=>a.name===key)?.value;
 function walk(n,fn){fn(n);for(const child of n.childNodes||[])walk(child,fn);}
@@ -67,7 +67,10 @@ export function compose(prepared,media,{warnings=[]}={}) {
   const {doc,intro,reports}=prepared,{meta}=doc,th=meta.lang==='th';
   const css=fs.readFileSync(path.join(ROOT,'assets/style.css'),'utf8'),js=fs.readFileSync(path.join(ROOT,'assets/player.js'),'utf8');
   const scriptHash=createHash('sha256').update(js).digest('base64');
-  const licenses={explainerHtml:fs.readFileSync(path.join(ROOT,'LICENSE'),'utf8'),archify:fs.readFileSync(path.join(ROOT,'vendor/archify/LICENSE'),'utf8')};
+  const notice=file=>fs.readFileSync(path.join(ROOT,'vendor/archify',file),'utf8');
+  const licenses={explainerHtml:fs.readFileSync(path.join(ROOT,'LICENSE'),'utf8'),
+    archify:notice('LICENSE'),archifyNotice:notice('NOTICE'),archifyHistorical:notice('LICENSE-MIT'),
+    archifyThirdParty:notice('THIRD_PARTY_NOTICES.md'),jetBrainsMono:notice('assets/JetBrainsMono-OFL.txt')};
   const data={generator:`explainer-html/${VERSION}`,source:doc.source,sourceHash:hash(doc.source),meta,timeline:media.timeline,provider:media.provider,audio:media.audio?`data:audio/wav;base64,${media.audio.toString('base64')}`:null,warnings:[...warnings,...media.warnings],diagrams:reports,licenses};
   const beats=media.timeline.scenes.flatMap(s=>s.beats);
   const html=`<!doctype html>
@@ -78,7 +81,7 @@ ${data.warnings.length?`<details class="notices"><summary>${th?'ข้อมู�
 <div class="workspace"><nav class="chapters" aria-label="${th?'บทเรียน':'Chapters'}"><div class="eyebrow">${th?'เนื้อหา':'Contents'}</div>${doc.sections.map((s,i)=>`<a href="#${s.id}" data-chapter="${s.id}"><span>${String(i+1).padStart(2,'0')}</span>${esc(s.title)}</a>`).join('')}${meta.video?`<button type="button" id="view-toggle">${th?'อ่านทุกบท':'Read all chapters'}</button>`:''}</nav><div class="content">
 ${meta.video?`<div class="player" role="region" aria-label="${th?'เครื่องเล่นคำอธิบาย':'Explainer player'}"><div class="playbar"><button type="button" id="play" aria-label="${th?'เล่น':'Play'}">▶</button><button type="button" id="previous" aria-label="${th?'บทก่อนหน้า':'Previous chapter'}">‹</button><button type="button" id="next" aria-label="${th?'บทถัดไป':'Next chapter'}">›</button><label for="seek" class="sr-only">${th?'ตำแหน่งเวลา':'Playback position'}</label><input id="seek" type="range" min="0" max="${media.timeline.duration}" step="0.01" value="0"><output id="time">0:00</output></div><p id="caption" class="caption" aria-live="off"></p><p id="player-status" class="sr-only" role="status"></p></div>`:''}
 <div id="stage">${doc.sections.map((s,i)=>`<section class="scene prose" id="${s.id}" data-scene="${s.id}" aria-labelledby="${s.id}-title"><header class="scene-heading"><span class="scene-number">${String(i+1).padStart(2,'0')}</span><h2 id="${s.id}-title">${esc(s.title)}</h2></header>${s.html}</section>`).join('')}</div>
-${meta.video?`<details class="transcript"><summary>${th?'คำบรรยายทั้งหมด':'Transcript'}</summary><ol>${beats.map(b=>`<li><button type="button" data-seek="${b.start}">${esc(b.narration)}</button></li>`).join('')}</ol></details>`:''}</div></div></main><footer>Explainer HTML <span aria-hidden="true">·</span> Archify 3.0.1 <span aria-hidden="true">·</span> ${th?'เนื้อหาและภาพอยู่ในไฟล์นี้':'Everything you need is in this file'}</footer>
+${meta.video?`<details class="transcript"><summary>${th?'คำบรรยายทั้งหมด':'Transcript'}</summary><ol>${beats.map(b=>`<li><button type="button" data-seek="${b.start}">${esc(b.narration)}</button></li>`).join('')}</ol></details>`:''}</div></div></main><footer>Explainer HTML <span aria-hidden="true">·</span> Archify ${ARCHIFY_VERSION} <span aria-hidden="true">·</span> ${th?'เนื้อหาและภาพอยู่ในไฟล์นี้':'Everything you need is in this file'}</footer>
 <dialog id="source-dialog" aria-labelledby="source-title"><h2 id="source-title">${th?'ต้นฉบับที่แก้ไขได้':'Editable source'}</h2><button type="button" id="close-source">${th?'ปิด':'Close'}</button><pre id="source-text"></pre></dialog><script id="explainer-data" type="application/json">${jsonText(data)}</script><script id="explainer-runtime">${js}</script></body></html>`;
   const validation=inspectHtml(html);
   return {html,data,validation:{structural:'passed',checks:validation.checks,diagrams:reports,browser:'not-run',visual:'not-run'}};

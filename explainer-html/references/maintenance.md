@@ -4,7 +4,7 @@ Runtime needs the complete skill folder and Node.js 22+. scripts/render.mjs bund
 
 Keep the same package for every host. [Host compatibility](hosts.md) records discovery directories, invocation, optional UI metadata and evidence levels. Validate each installed copy separately; an account or model-provider failure must not be reported as a successful behavioral test.
 
-Archify 3.0.1 commit: 2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c. vendor/archify.lock.json records archive/file hashes. Preserve its license and [notices](../THIRD_PARTY_NOTICES.md). Do not silently update vendor files. answer-me-with-html was a design reference only; no code or assets are included.
+Archify 3.3.5 commit: 9045d28304f325409b5170198633bb653fc203b9. vendor/archify.lock.json records the upstream tree, stable release ZIP digest and file hashes. Use the [release](https://github.com/tt-a1i/archify/releases/tag/v3.3.5) artifact for byte comparisons, including its packaged package.json. Copy only the runtime closure of the two renderer entry points, their assets, locales, schemas and notices. Compare HTML, geometry and browser screenshots before changing the pinned checks in scripts/verify.mjs. Preserve its license and [notices](../THIRD_PARTY_NOTICES.md). Do not silently update vendor files. answer-me-with-html was a design reference only; no code or assets are included.
 
 In the skill directory:
 

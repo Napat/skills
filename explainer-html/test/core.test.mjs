@@ -65,6 +65,17 @@ test('cache-hit return labels clear components without losing topology or duplic
 test('composed documents include all components, inline data and isolated SVG IDs',async()=>{
   for(const name of ['architecture','sequence','components','thai-video']){
     const out=await compile(fixture(name));assert.equal(out.validation.structural,'passed');assert.equal(inspectHtml(out.html).data.source,fixture(name));
+    const data=inspectHtml(out.html).data;
+    assert.match(data.licenses.archify,/Apache License/);
+    assert.match(data.licenses.archifyNotice,/tt-a1i/);
+    assert.match(data.licenses.archifyHistorical,/MIT License/);
+    assert.equal(out.html.match(/<style[ >]/g).length,1);
+    assert.ok(data.diagrams.every(d=>d.version==='3.3.5'));
+    if(name==='sequence'){
+      assert.equal(data.diagrams[0].nodes,4);assert.equal(data.diagrams[0].edges,7);
+      for(const id of ['client','api','cache','database','request','lookup','miss','query','result','fill','response'])
+        assert.ok(out.html.includes(`data-entity="${id}"`),id);
+    }
     assert.doesNotMatch(out.html,/<script[^>]+src=|<link\b|<iframe\b/);
   }
   const out=await compile('## A\n```architecture\nnodes: {a: {label: A}, b: {label: B}}\nedges: [{from: a, to: b}]\n```\n## B\n```architecture\nnodes: {a: {label: A}, b: {label: B}}\nedges: [{from: a, to: b}]\n```');assert.ok(out.validation.diagrams.length===2);

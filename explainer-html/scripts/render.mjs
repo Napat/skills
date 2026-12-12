@@ -18230,6 +18230,7 @@ function renderSimple(block, prefix) {
 // src/diagram.mjs
 import fs3 from "node:fs";
 import path3 from "node:path";
+var ARCHIFY_VERSION = JSON.parse(fs3.readFileSync(path3.join(ROOT, "vendor/archify.lock.json"), "utf8")).version;
 var TYPES = { service: "backend", client: "frontend", queue: "messagebus", decision: "security", store: "database" };
 var legalTypes = ["frontend", "backend", "database", "cloud", "security", "messagebus", "external"];
 var widthOf = (text) => [...new Intl.Segmenter("th", { granularity: "grapheme" }).segment(String(text))].reduce((n, { segment }) => n + (/[\u0e00-\u0e7f\u2e80-\uffff]/.test(segment) ? 12 : 9), 0);
@@ -18412,6 +18413,9 @@ function extractSvg(html, prefix, lang) {
     if (n.tagName === "svg" && !svg) svg = n;
   });
   if (!svg) throw new Error("Archify returned no SVG");
+  walk(svg, (n) => {
+    if (n.childNodes) n.childNodes = n.childNodes.filter((child) => child.tagName !== "style");
+  });
   const ids = /* @__PURE__ */ new Map();
   walk(svg, (n) => {
     if (attr(n, "id")) ids.set(attr(n, "id"), `${prefix}-${attr(n, "id")}`);
@@ -18480,7 +18484,7 @@ async function renderDiagram(block, { dir, prefix, lang, title }) {
   const reports = [], pins = /* @__PURE__ */ new Map();
   let last, scale = 1;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const meta = { title, output: `${prefix}.html`, locale: "en", legend: { mode: "hidden" }, animation: "none" };
+    const meta = { title, output: `${prefix}.html`, locale: lang, legend: { mode: "hidden" }, animation: "none" };
     let candidate;
     if (isSeq) {
       const gap = Math.max(240, ...edges.map((e) => widthOf(e.label || "") + 120)) * (1 + attempt * 0.35);
@@ -18499,7 +18503,7 @@ async function renderDiagram(block, { dir, prefix, lang, title }) {
       await run(process.execPath, [path3.join(ROOT, "vendor/archify/renderers", mode, `render-${mode}.mjs`), json, out], { cwd: dir, env: { ...process.env, ARCHIFY_UPDATE_CHECK_DISABLED: "1" }, timeout: 6e4 });
       const result = extractSvg(fs3.readFileSync(out, "utf8"), prefix, lang);
       const label = lang === "th" ? "\u0E41\u0E1C\u0E19\u0E20\u0E32\u0E1E" : "Diagram";
-      return { html: `<figure class="diagram" data-diagram="${prefix}"><div class="diagram-tools"><button type="button" data-zoom="in" aria-label="${label} +">+</button><button type="button" data-zoom="out" aria-label="${label} \u2212">\u2212</button><button type="button" data-zoom="reset" aria-label="${label} 100%">\u21BA</button><button type="button" data-zoom="fit">${lang === "th" ? "\u0E20\u0E32\u0E1E\u0E23\u0E27\u0E21" : "Fit"}</button></div><div class="diagram-scroll" tabindex="0" role="region" aria-label="${label}"><div class="diagram-canvas" style="--diagram-width:${result.width}px">${result.svg}</div></div><figcaption>${lang === "th" ? "\u0E25\u0E32\u0E01\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E40\u0E25\u0E37\u0E48\u0E2D\u0E19 \xB7 + / \u2212 \u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E0B\u0E39\u0E21 \xB7 \u0E20\u0E32\u0E1E\u0E23\u0E27\u0E21\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E14\u0E39\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14" : "Drag to pan \xB7 + / \u2212 to zoom \xB7 Fit to see everything"}</figcaption></figure>`, ids: [...nodes.map((n) => n.id), ...edges.map((e) => e.id)], report: { engine: "archify", version: "3.0.1", type: mode, nodes: nodes.length, edges: edges.length, attempts: attempt + 1, checks: "schema + renderer geometry", repairs: reports } };
+      return { html: `<figure class="diagram" data-diagram="${prefix}"><div class="diagram-tools"><button type="button" data-zoom="in" aria-label="${label} +">+</button><button type="button" data-zoom="out" aria-label="${label} \u2212">\u2212</button><button type="button" data-zoom="reset" aria-label="${label} 100%">\u21BA</button><button type="button" data-zoom="fit">${lang === "th" ? "\u0E20\u0E32\u0E1E\u0E23\u0E27\u0E21" : "Fit"}</button></div><div class="diagram-scroll" tabindex="0" role="region" aria-label="${label}"><div class="diagram-canvas" style="--diagram-width:${result.width}px">${result.svg}</div></div><figcaption>${lang === "th" ? "\u0E25\u0E32\u0E01\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E40\u0E25\u0E37\u0E48\u0E2D\u0E19 \xB7 + / \u2212 \u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E0B\u0E39\u0E21 \xB7 \u0E20\u0E32\u0E1E\u0E23\u0E27\u0E21\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E14\u0E39\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14" : "Drag to pan \xB7 + / \u2212 to zoom \xB7 Fit to see everything"}</figcaption></figure>`, ids: [...nodes.map((n) => n.id), ...edges.map((e) => e.id)], report: { engine: "archify", version: ARCHIFY_VERSION, type: mode, nodes: nodes.length, edges: edges.length, attempts: attempt + 1, checks: "schema + renderer geometry", repairs: reports } };
     } catch (e) {
       last = e;
       const repair = { attempt: attempt + 1, message: String(e.stderr || e.message).slice(0, 1e3) };
@@ -18610,7 +18614,15 @@ function compose(prepared, media, { warnings = [] } = {}) {
   const { doc, intro, reports } = prepared, { meta } = doc, th = meta.lang === "th";
   const css = fs4.readFileSync(path4.join(ROOT, "assets/style.css"), "utf8"), js = fs4.readFileSync(path4.join(ROOT, "assets/player.js"), "utf8");
   const scriptHash = createHash2("sha256").update(js).digest("base64");
-  const licenses = { explainerHtml: fs4.readFileSync(path4.join(ROOT, "LICENSE"), "utf8"), archify: fs4.readFileSync(path4.join(ROOT, "vendor/archify/LICENSE"), "utf8") };
+  const notice = (file) => fs4.readFileSync(path4.join(ROOT, "vendor/archify", file), "utf8");
+  const licenses = {
+    explainerHtml: fs4.readFileSync(path4.join(ROOT, "LICENSE"), "utf8"),
+    archify: notice("LICENSE"),
+    archifyNotice: notice("NOTICE"),
+    archifyHistorical: notice("LICENSE-MIT"),
+    archifyThirdParty: notice("THIRD_PARTY_NOTICES.md"),
+    jetBrainsMono: notice("assets/JetBrainsMono-OFL.txt")
+  };
   const data = { generator: `explainer-html/${VERSION}`, source: doc.source, sourceHash: hash(doc.source), meta, timeline: media.timeline, provider: media.provider, audio: media.audio ? `data:audio/wav;base64,${media.audio.toString("base64")}` : null, warnings: [...warnings, ...media.warnings], diagrams: reports, licenses };
   const beats = media.timeline.scenes.flatMap((s) => s.beats);
   const html = `<!doctype html>
@@ -18621,7 +18633,7 @@ ${data.warnings.length ? `<details class="notices"><summary>${th ? "\u0E02\u0E49
 <div class="workspace"><nav class="chapters" aria-label="${th ? "\u0E1A\u0E17\u0E40\u0E23\u0E35\u0E22\u0E19" : "Chapters"}"><div class="eyebrow">${th ? "\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E2B\u0E32" : "Contents"}</div>${doc.sections.map((s, i) => `<a href="#${s.id}" data-chapter="${s.id}"><span>${String(i + 1).padStart(2, "0")}</span>${esc(s.title)}</a>`).join("")}${meta.video ? `<button type="button" id="view-toggle">${th ? "\u0E2D\u0E48\u0E32\u0E19\u0E17\u0E38\u0E01\u0E1A\u0E17" : "Read all chapters"}</button>` : ""}</nav><div class="content">
 ${meta.video ? `<div class="player" role="region" aria-label="${th ? "\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E40\u0E25\u0E48\u0E19\u0E04\u0E33\u0E2D\u0E18\u0E34\u0E1A\u0E32\u0E22" : "Explainer player"}"><div class="playbar"><button type="button" id="play" aria-label="${th ? "\u0E40\u0E25\u0E48\u0E19" : "Play"}">\u25B6</button><button type="button" id="previous" aria-label="${th ? "\u0E1A\u0E17\u0E01\u0E48\u0E2D\u0E19\u0E2B\u0E19\u0E49\u0E32" : "Previous chapter"}">\u2039</button><button type="button" id="next" aria-label="${th ? "\u0E1A\u0E17\u0E16\u0E31\u0E14\u0E44\u0E1B" : "Next chapter"}">\u203A</button><label for="seek" class="sr-only">${th ? "\u0E15\u0E33\u0E41\u0E2B\u0E19\u0E48\u0E07\u0E40\u0E27\u0E25\u0E32" : "Playback position"}</label><input id="seek" type="range" min="0" max="${media.timeline.duration}" step="0.01" value="0"><output id="time">0:00</output></div><p id="caption" class="caption" aria-live="off"></p><p id="player-status" class="sr-only" role="status"></p></div>` : ""}
 <div id="stage">${doc.sections.map((s, i) => `<section class="scene prose" id="${s.id}" data-scene="${s.id}" aria-labelledby="${s.id}-title"><header class="scene-heading"><span class="scene-number">${String(i + 1).padStart(2, "0")}</span><h2 id="${s.id}-title">${esc(s.title)}</h2></header>${s.html}</section>`).join("")}</div>
-${meta.video ? `<details class="transcript"><summary>${th ? "\u0E04\u0E33\u0E1A\u0E23\u0E23\u0E22\u0E32\u0E22\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14" : "Transcript"}</summary><ol>${beats.map((b) => `<li><button type="button" data-seek="${b.start}">${esc(b.narration)}</button></li>`).join("")}</ol></details>` : ""}</div></div></main><footer>Explainer HTML <span aria-hidden="true">\xB7</span> Archify 3.0.1 <span aria-hidden="true">\xB7</span> ${th ? "\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E2B\u0E32\u0E41\u0E25\u0E30\u0E20\u0E32\u0E1E\u0E2D\u0E22\u0E39\u0E48\u0E43\u0E19\u0E44\u0E1F\u0E25\u0E4C\u0E19\u0E35\u0E49" : "Everything you need is in this file"}</footer>
+${meta.video ? `<details class="transcript"><summary>${th ? "\u0E04\u0E33\u0E1A\u0E23\u0E23\u0E22\u0E32\u0E22\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14" : "Transcript"}</summary><ol>${beats.map((b) => `<li><button type="button" data-seek="${b.start}">${esc(b.narration)}</button></li>`).join("")}</ol></details>` : ""}</div></div></main><footer>Explainer HTML <span aria-hidden="true">\xB7</span> Archify ${ARCHIFY_VERSION} <span aria-hidden="true">\xB7</span> ${th ? "\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E2B\u0E32\u0E41\u0E25\u0E30\u0E20\u0E32\u0E1E\u0E2D\u0E22\u0E39\u0E48\u0E43\u0E19\u0E44\u0E1F\u0E25\u0E4C\u0E19\u0E35\u0E49" : "Everything you need is in this file"}</footer>
 <dialog id="source-dialog" aria-labelledby="source-title"><h2 id="source-title">${th ? "\u0E15\u0E49\u0E19\u0E09\u0E1A\u0E31\u0E1A\u0E17\u0E35\u0E48\u0E41\u0E01\u0E49\u0E44\u0E02\u0E44\u0E14\u0E49" : "Editable source"}</h2><button type="button" id="close-source">${th ? "\u0E1B\u0E34\u0E14" : "Close"}</button><pre id="source-text"></pre></dialog><script id="explainer-data" type="application/json">${jsonText(data)}</script><script id="explainer-runtime">${js}</script></body></html>`;
   const validation = inspectHtml(html);
   return { html, data, validation: { structural: "passed", checks: validation.checks, diagrams: reports, browser: "not-run", visual: "not-run" } };

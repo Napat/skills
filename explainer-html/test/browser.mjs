@@ -28,6 +28,31 @@ for(const [name,type]of [['chromium',chromium],['webkit',webkit]]){
         await page.goto(pathToFileURL(file).href);await page.evaluate(()=>window.explainerHtml.ready);
         assert.deepEqual(errors,[],`${name} ${fixture}: runtime errors`);assert.equal(requests.length,0,'Offline document requested network');
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${name} ${width} ${fixture} page overflow`);
+        const problems=await page.evaluate(()=>{
+          const issues=[];
+          const diagrams=window.explainerHtml.data.diagrams;
+          const svgs=[...document.querySelectorAll('.diagram-svg')];
+          if(svgs.length!==diagrams.length)issues.push('missing diagram');
+          svgs.forEach((svg,i)=>{
+            const nodes=[...svg.querySelectorAll('[data-node-id]')];
+            const ids=new Set(nodes.map(n=>n.dataset.nodeId));
+            const edges=new Set();
+            for(const edge of svg.querySelectorAll('[data-edge-id]')){
+              const {edgeId,edgeFrom,edgeTo}=edge.dataset;
+              edges.add(edgeId);
+              if(!ids.has(edgeFrom)||!ids.has(edgeTo)||edgeId!==edge.dataset.entity)issues.push(edgeId);
+            }
+            if(ids.size!==diagrams[i].nodes||nodes.length!==ids.size||edges.size!==diagrams[i].edges)
+              issues.push([i,ids.size,edges.size]);
+            if(svg.getClientRects().length)for(const n of nodes){
+              const b=n.getBBox();
+              if(b.width<=0||b.height<=0||!Number.isFinite(b.x+b.y)||n.dataset.entity!==n.dataset.nodeId)
+                issues.push(n.dataset.nodeId);
+            }
+          });
+          return issues;
+        });
+        assert.deepEqual(problems,[],name+' '+fixture+' SVG identities and geometry');
         const base=await page.locator('#stage').boundingBox();
         for(const theme of ['shadcn','blueprint'])for(const mode of ['light','dark']){
           await page.selectOption('#theme',theme);await page.selectOption('#mode',mode);assert.equal(await page.getAttribute('html','data-color'),mode);
@@ -73,6 +98,26 @@ for(const [name,type]of [['chromium',chromium],['webkit',webkit]]){
           if(width===1440){await page.selectOption('#mode','dark');await page.screenshot({path:path.join(dir,`${name}-${fixture}-${width}-dark.png`),fullPage:true});}
         }
         results.push({browser:name,width,fixture,offline:true,networkIsolation:name==='chromium'?'offline flag + blocked requests':'all network requests blocked (WebKit local-file offline flag defect)',themeGeometry:'passed',runtime:'passed'});
+      }
+      if(width===1440){
+        await page.setViewportSize({width:1920,height:1080});
+        await page.goto(pathToFileURL(files['thai-video']).href);
+        await page.evaluate(()=>window.explainerHtml.ready);
+        const layout=await page.evaluate(()=>{
+          const api=window.explainerHtml;api.setExport(true);
+          const scene=document.querySelector('#scene-1'),beat=api.data.timeline.scenes[0].beats[0];
+          const valid=api.checkExportLayout(),text=beat.narration;
+          beat.narration='ขั้นตอนถัดไป '.repeat(250);
+          const caption=api.checkExportLayout();beat.narration=text;
+          scene.innerHTML='<div class="code-wrap"><pre></pre></div>';
+          scene.querySelector('pre').textContent='a'.repeat(1000);
+          const code=api.checkExportLayout();
+          scene.innerHTML='<div class="table-wrap"><table style="min-width:3000px"><tr><td>Wide</td></tr></table></div>';
+          const table=api.checkExportLayout();
+          return {valid,caption,code,table};
+        });
+        assert.equal(layout.valid,null);assert.match(layout.caption,/scene-1 caption/);
+        for(const error of [layout.code,layout.table])assert.match(error,/scene-1 content/);
       }
       await context.close();
     }
