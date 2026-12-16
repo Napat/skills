@@ -1099,12 +1099,19 @@ class RepositoryDocumentationTests(unittest.TestCase):
 
     def test_readme_scopes_invocation_syntax_to_each_host(self) -> None:
         text = (ROOT / "README.md").read_text(encoding="utf-8")
-        for invocation in (
-            "ChatGPT: `@handoff-pack`",
-            "Codex: `$handoff-pack`",
-            "Claude Code: `/handoff-pack`",
-        ):
-            self.assertIn(invocation, text)
+        # Match each invocation to its column even if the host order changes.
+        table = text.split("## Use Skills\n", 1)[1].split("\n## ", 1)[0]
+        rows = [
+            [cell.strip() for cell in line.strip("|").split("|")]
+            for line in table.splitlines() if line.startswith("|")
+        ]
+        header, _, *entries = rows
+        for skill in ("handoff-pack", "task-code-review"):
+            matches = [row for row in entries if f"`@{skill}`" in row]
+            self.assertEqual(len(matches), 1, skill)
+            invocations = dict(zip(header, matches[0], strict=True))
+            for host, prefix in (("ChatGPT", "@"), ("Codex", "$"), ("Claude Code", "/")):
+                self.assertEqual(invocations[host], f"`{prefix}{skill}`")
         self.assertNotIn("Invoke a skill explicitly with its name when the host supports named skills", text)
 
 

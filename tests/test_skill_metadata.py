@@ -72,6 +72,25 @@ class MetadataTests(unittest.TestCase):
             self.write(">\n  folded")
             self.assertIn("requirements-dev", self.errors())
 
+    def test_reader_guides_and_images_use_the_repository_boundary(self):
+        repo = self.root.parent
+        docs = repo / "docs" / "examples"
+        docs.mkdir(parents=True)
+        (repo / "README.md").write_text("[Start](docs/examples/demo.md)")
+        (repo / "CONTRIBUTING.md").write_text("[Missing](unknown.md)")
+        (docs / "demo.md").write_text(
+            "[Package](../../demo/SKILL.md)\n![Diagram](order.png)\n```md\n[x](sample)\n```\n"
+        )
+        errors = validator.repository_link_errors(repo)
+        self.assertEqual(len(errors), 2)
+        self.assertIn("CONTRIBUTING.md:1", errors[0])
+        self.assertIn("docs/examples/demo.md:2", errors[1])
+        (repo / "CONTRIBUTING.md").write_text("[Start](README.md)")
+        (docs / "order.png").touch()
+        self.assertFalse(validator.repository_link_errors(repo))
+        self.write("guide", "[repo only](../docs/examples/demo.md)")
+        self.assertIn("non-portable", self.errors())
+
     def test_confluence_cloud_example_round_trips(self):
         guide = (REPO / "confluence-spec-manager/references/confluence-output.md").read_text()
         get, put = re.findall(r"\x60{3}http\n(.*?)\n\x60{3}", guide, re.S)

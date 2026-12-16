@@ -117,6 +117,13 @@ def link_errors(file: Path, root: Path) -> list[str]:
     return errors
 
 
+def repository_link_errors(root: Path) -> list[str]:
+    """Reader guides can link across packages. Each installed skill must stand alone."""
+    root = root.resolve()
+    guides = [root / "README.md", root / "CONTRIBUTING.md", *sorted((root / "docs").rglob("*.md"))]
+    return [error for guide in guides if guide.is_file() for error in link_errors(guide, root)]
+
+
 def validate(skill_path: Path) -> list[str]:
     root = skill_path.resolve()
     main = root / "SKILL.md"
@@ -166,9 +173,7 @@ def main() -> int:
     paths = discover_skill_paths(root) if args.all else [args.skill_path]
     if not paths:
         parser.error("no skills found")
-    errors = []
-    if args.all and (root / "README.md").is_file():
-        errors.extend(link_errors(root / "README.md", root))
+    errors = repository_link_errors(root) if args.all else []
     for path in paths:
         problems = validate(path)
         if not problems:
