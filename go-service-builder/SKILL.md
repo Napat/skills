@@ -1,6 +1,6 @@
 ---
 name: go-service-builder
-description: Build or update production-oriented Go service repositories and matching Kustomize deployment repositories from observed layered service patterns. Use when Codex is asked to scaffold or extend a Go project, HTTP API service, outbound adaptor service, orchestration service, batch job, Kafka/message consumer, or Kubernetes/Kustomize manifests. Supports code-only, kustomize-only, and combined code plus kustomize work. Emphasizes pinned current official versions, small Docker images, generic module paths, testable interfaces, and environment-safe secret handling.
+description: Scaffold or extend a Go HTTP service, adaptor, orchestrator, message consumer or batch job and its optional Kustomize manifests. Supports code-only and deployment-only work. ใช้สร้างหรือขยายบริการ Go และชุด Kustomize ไม่ต้องสร้างไฟล์เมื่อขอรีวิวอย่างเดียว
 ---
 
 # Go Service Builder
@@ -23,11 +23,11 @@ Determine the service archetype:
 - `consumer`: Kafka/message consumer with health/readiness HTTP endpoints.
 - `batch`: one-shot scheduled job intended for Kubernetes CronJob.
 
-If the user has not supplied enough detail, ask only for missing values that affect file names or architecture: service name, module path, scope, archetype, endpoints or topic/schedule, dependencies, target environments, and timezone. Default timezone is `Asia/Bangkok`; ask the user to confirm it before generating new files.
+If the user has not supplied enough detail, ask only for missing values that affect file names or architecture: service name, module path, scope, archetype, endpoints or topic/schedule, dependencies, target environments, and timezone. Use an explicit schedule timezone when supplied. If a schedule is ambiguous, confirm the timezone before choosing it. For local examples use `Asia/Bangkok`.
 
 ## Version Rules
 
-Before generating files that contain Go or container image versions, read [version-policy.md](references/version-policy.md) and run this skill's bundled `scripts/resolve_versions.py`.
+For new Go or Alpine version pins or a requested version refresh, read [version-policy.md](references/version-policy.md) and run this skill's bundled `scripts/resolve_versions.py`.
 
 Never write floating `latest` tags into committed Dockerfiles, `go.mod`, Kustomize images, or Kubernetes manifests. Resolve and pin the newest stable official version available at generation time. Prefer small images: use Alpine-based runtime images first when compatible with the service.
 
@@ -45,7 +45,7 @@ Load only the reference files needed for the task:
 
 1. Inspect the target workspace and identify whether code, kustomize, or both already exist.
 2. Confirm the service spec from user input and local context.
-3. Resolve current pinned versions from official sources with this skill's bundled `scripts/resolve_versions.py` before writing versioned files.
+3. Apply the version rules to new pins. Preserve existing project constraints during unrelated edits. For Kustomize-only changes, verify the application image tag from the project or user.
 4. Generate the smallest useful project surface for the selected scope and archetype.
 5. Keep code and Kustomize repos separable. Do not require one side unless the user requested both.
 6. Add tests or test scaffolding proportional to generated behavior.
@@ -78,8 +78,8 @@ For Kustomize projects, produce:
 
 Use production-safe secret behavior:
 
-- `prd` secrets must always be placeholders, secret-manager keys, or CI/CD variable references.
-- `sit` and `uat` may contain concrete values only when the user explicitly provides them.
+- Keep all tracked secret examples inert in every environment, including SIT and UAT. Use placeholders or secret references and inject actual values outside Git.
+- Avoid printing rendered Secrets in validation logs. Never publish placeholder-only manifests as ready for deployment.
 - Never copy secrets from example repositories into new output.
 
 ## Validation
@@ -91,9 +91,9 @@ gofmt -w ./app
 go mod tidy
 go test ./...
 docker build .
-kustomize build overlays/sit
-kustomize build overlays/uat
-kustomize build overlays/prd
+kustomize build overlays/sit >/dev/null
+kustomize build overlays/uat >/dev/null
+kustomize build overlays/prd >/dev/null
 ```
 
 If a command cannot run because dependencies, network, credentials, or tools are unavailable, state the blocker and still inspect generated files for structural consistency.

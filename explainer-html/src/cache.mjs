@@ -13,9 +13,12 @@ export function cacheRoot(env=process.env) {
   fs.mkdirSync(root,{recursive:true,mode:0o700});
   const marker=path.join(root,'.explainer-html-cache');
   if(!fs.existsSync(marker)) {
-    if(fs.readdirSync(root).length)throw new Error('Choose an empty cache directory; this directory is not owned by explainer-html');
+    if(fs.readdirSync(root).length&&!fs.existsSync(marker))throw new Error('Choose an empty cache directory; this directory is not owned by explainer-html');
     try {fs.writeFileSync(marker,'explainer-html-cache-v1\n',{flag:'wx',mode:0o600});} catch(e) {if(e.code!=='EEXIST')throw e;}
   }
+  // An exclusive creator can be between open and write on the first concurrent launch.
+  for(let retry=0;retry<5&&fs.lstatSync(marker).size===0;retry++)
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,10);
   if(!fs.lstatSync(marker).isFile()||fs.readFileSync(marker,'utf8')!=='explainer-html-cache-v1\n')throw new Error('Invalid cache ownership marker');
   for(const name of ['runs','audio','jobs']) {
     const p=path.join(root,name);if(fs.existsSync(p)&&!fs.lstatSync(p).isDirectory())throw new Error(`Cache ${name} must not be a symlink`);
@@ -31,15 +34,22 @@ export function makeRun(root) {
 }
 export function finishRun(run,status='completed') {run.meta={...run.meta,status,lastUsed:Date.now()};writeManifest(run.dir,run.meta);}
 export function sizeOf(p) {
-  const s=fs.lstatSync(p);if(s.isSymbolicLink())return 0;
+  // A cache scan is a snapshot. Another renderer may publish a .tmp file by
+  // renaming it, or a worker may remove its browser profile during traversal.
+  const s=fs.lstatSync(p,{throwIfNoEntry:false});
+  if(!s||s.isSymbolicLink())return 0;
   if(s.isFile())return s.size;
-  if(s.isDirectory())return fs.readdirSync(p).reduce((sum,name)=>sum+sizeOf(path.join(p,name)),0);
+  if(s.isDirectory()){
+    let files;
+    try{files=fs.readdirSync(p);}catch(error){if(error.code==='ENOENT')return 0;throw error;}
+    return files.reduce((sum,name)=>sum+sizeOf(path.join(p,name)),0);
+  }
   return 0;
 }
 export function collect(root,{now=Date.now(),ttl=TTL,maxBytes=MAX_BYTES,dryRun=false}={}) {
   const entries=[];let protectedBytes=0;
   for(const kind of ['runs','jobs']) for(const name of fs.readdirSync(path.join(root,kind))) {
-    const p=path.join(root,kind,name);if(!fs.lstatSync(p).isDirectory())continue;
+    const p=path.join(root,kind,name);if(!fs.lstatSync(p,{throwIfNoEntry:false})?.isDirectory())continue;
     const m=readManifest(p);if(m?.owner!=='explainer-html')continue;
     const bytes=sizeOf(p),protectedEntry=['running','queued'].includes(m.status)&&alive(m.pid);
     if(protectedEntry)protectedBytes+=bytes;
@@ -47,7 +57,7 @@ export function collect(root,{now=Date.now(),ttl=TTL,maxBytes=MAX_BYTES,dryRun=f
   }
   for(const name of fs.readdirSync(path.join(root,'audio'))) {
     if(!/^[a-f0-9]{64}\.wav$/.test(name))continue;
-    const p=path.join(root,'audio',name),s=fs.lstatSync(p);if(s.isFile())entries.push({path:p,bytes:s.size,lastUsed:s.mtimeMs});
+    const p=path.join(root,'audio',name),s=fs.lstatSync(p,{throwIfNoEntry:false});if(s?.isFile())entries.push({path:p,bytes:s.size,lastUsed:s.mtimeMs});
   }
   entries.sort((a,b)=>a.lastUsed-b.lastUsed);let bytes=protectedBytes+entries.reduce((n,e)=>n+e.bytes,0);const removed=[];
   for(const e of entries) if(now-e.lastUsed>ttl||bytes>maxBytes) {

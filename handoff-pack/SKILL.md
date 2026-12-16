@@ -5,7 +5,7 @@ description: Use when creating, updating, or auditing a software-project HANDOFF
 
 # Handoff Pack
 
-For every project handoff, create a durable, evidence-based `HANDOFF.md` that lets a recipient continue safely without the original transcript. Never represent this workflow as an account, permission, ownership, conversation, or Codex-task transfer.
+Create, update or audit a project handoff in `HANDOFF.md`. Use evidence so the document lets a recipient continue safely without the original transcript. Never represent this workflow as an account, permission, ownership, conversation, or Codex-task transfer.
 
 ## Operating Mode
 

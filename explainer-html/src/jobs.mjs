@@ -29,14 +29,23 @@ function startWorker(root,dir,m){
 export function enqueue(root,file,{save}={}){
   const html=fs.readFileSync(file,'utf8'),{data}=inspectHtml(html);
   if(!data.meta.video)fail('MP4 requires video: on',{component:'export'});
-  const id=randomUUID(),dir=path.join(root,'jobs',id);fs.mkdirSync(dir,{mode:0o700});fs.mkdirSync(path.join(dir,'frames'));
-  const snapshot=path.join(dir,'snapshot.html');atomicWrite(snapshot,html);
+  const id=randomUUID(),dir=path.join(root,'jobs',id);
+  const snapshot=path.join(dir,'snapshot.html');
   const duration=data.timeline.duration,totalFrames=Math.ceil(duration*30);
   if(!Number.isFinite(duration)||duration<=0||duration>3600)fail('Export duration must be between 0 and 3600 seconds',{component:'export'});
   const output=save?path.resolve(save):path.join(dir,'output.mp4');if(path.extname(output).toLowerCase()!=='.mp4')fail('MP4 output must end in .mp4',{component:'export'});
   if(save&&output.startsWith(root+path.sep))fail('--save must be outside the temporary cache',{component:'export'});
   const m={owner:'explainer-html',id,status:'created',pid:null,created:Date.now(),lastUsed:Date.now(),source:path.resolve(file),snapshot,snapshotHash:hash(html),output,persistent:Boolean(save),duration,totalFrames,nextFrame:0,phase:'frames',fps:30,width:1920,height:1080};
-  writeManifest(dir,m);return {...startWorker(root,dir,m),jobDir:dir};
+  fs.mkdirSync(dir,{mode:0o700});
+  try {
+    fs.mkdirSync(path.join(dir,'frames'));
+    atomicWrite(snapshot,html);
+    writeManifest(dir,m);
+  } catch(error) {
+    fs.rmSync(dir,{recursive:true,force:true});
+    throw error;
+  }
+  return {...startWorker(root,dir,m),jobDir:dir};
 }
 export function resume(root,id){const m=status(root,id);if(!m.canResume)fail('Only interrupted, failed or cancelled jobs can resume',{component:'export'});const html=fs.readFileSync(m.snapshot,'utf8');if(hash(html)!==m.snapshotHash)fail('Job snapshot changed; start a new export',{component:'export'});inspectHtml(html);return {...startWorker(root,m.jobDir,m),jobDir:m.jobDir};}
 export function cancel(root,id){const m=status(root,id);if(!['queued','running'].includes(m.status))return m;const stop=path.join(m.jobDir,'cancel');atomicWrite(stop,'cancel\n');
@@ -61,9 +70,9 @@ export async function worker(root,id){
     let next=0;for(;next<m.totalFrames;next++){const p=path.join(frameDir,`${String(next).padStart(8,'0')}.png`);try{if(!fs.lstatSync(p).isFile()||hash(fs.readFileSync(p))!==hashes.get(next))break;}catch{break;}}
     m.nextFrame=next;m.phase='frames';persist();
     if(next<m.totalFrames){
-      const profile=path.join(dir,`browser-${randomUUID()}`);browser=await openBrowser(m.snapshot,profile,{signal:controller.signal});
-      try{for(let i=next;i<m.totalFrames;i++){check();const buffer=await browser.frame(i/30),file=path.join(frameDir,`${String(i).padStart(8,'0')}.png`);atomicWrite(file,buffer);fs.appendFileSync(journal,JSON.stringify({index:i,hash:hash(buffer)})+'\n',{mode:0o600});m.nextFrame=i+1;if(i%15===0||i===m.totalFrames-1)persist();}}
-      finally{await browser.close();browser=null;fs.rmSync(profile,{recursive:true,force:true});}
+      const profile=path.join(dir,`browser-${randomUUID()}`);
+      try{browser=await openBrowser(m.snapshot,profile,{signal:controller.signal});for(let i=next;i<m.totalFrames;i++){check();const buffer=await browser.frame(i/30),file=path.join(frameDir,`${String(i).padStart(8,'0')}.png`);atomicWrite(file,buffer);fs.appendFileSync(journal,JSON.stringify({index:i,hash:hash(buffer)})+'\n',{mode:0o600});m.nextFrame=i+1;if(i%15===0||i===m.totalFrames-1)persist();}}
+      finally{await browser?.close();browser=null;fs.rmSync(profile,{recursive:true,force:true});}
     }
     check();m.phase='encode';persist();
     const audio=path.join(dir,'audio.wav');if(data.audio){if(!data.audio.startsWith('data:audio/wav;base64,'))throw new Error('Invalid embedded audio');atomicWrite(audio,Buffer.from(data.audio.split(',')[1],'base64'));}

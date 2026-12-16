@@ -14,7 +14,7 @@ Require all ten gates before reporting a handoff ready: Factual integrity; Repos
 ## Warnings
 
 - Acceptance criteria, intended recipient, PR URL, or optional metadata is unknown.
-- Tests were not run and an explicit reason is recorded.
+- Tests were not run or were blocked and an explicit reason is recorded.
 - The project is not a Git repository.
 - `[NEEDS INPUT: ...]` remains visible.
 - The handoff exceeds 64 KiB but not 256 KiB.

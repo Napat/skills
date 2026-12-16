@@ -8,6 +8,7 @@ import { parse } from '../src/parse.mjs';
 import { renderSimple, markdown } from '../src/components.mjs';
 import { ranks, layoutGraph, renderDiagram } from '../src/diagram.mjs';
 import { prepare, compose, inspectHtml } from '../src/compile.mjs';
+import { enqueue } from '../src/jobs.mjs';
 import { cacheRoot, collect, makeRun, finishRun } from '../src/cache.mjs';
 import { wav, decodeWav, RATE, narration, localProvider, requestSpeech } from '../src/tts.mjs';
 import { ROOT, hash, run, atomicWrite } from '../src/util.mjs';
@@ -62,8 +63,23 @@ test('cache-hit return labels clear components without losing topology or duplic
   }
 });
 test('composed documents include all components, inline data and isolated SVG IDs',async()=>{
-  for(const name of ['architecture','sequence','components','thai-video']){
+  for(const name of ['architecture','sequence','components','thai-video','order-review']){
     const out=await compile(fixture(name));assert.equal(out.validation.structural,'passed');assert.equal(inspectHtml(out.html).data.source,fixture(name));
+    const data=inspectHtml(out.html).data;
+    assert.match(data.licenses.archify,/Apache License/);
+    assert.match(data.licenses.archifyNotice,/tt-a1i/);
+    assert.match(data.licenses.archifyHistorical,/MIT License/);
+    assert.equal(out.html.match(/<style[ >]/g).length,1);
+    assert.ok(data.diagrams.every(d=>d.version==='3.3.5'));
+    if(name==='order-review'){
+      assert.deepEqual(data.diagrams.map(d=>[d.nodes,d.edges]),[[3,3],[3,2]]);
+      assert.deepEqual(data.timeline.scenes.map(s=>s.beats.length),[3,3,1]);
+    }
+    if(name==='sequence'){
+      assert.equal(data.diagrams[0].nodes,4);assert.equal(data.diagrams[0].edges,7);
+      for(const id of ['client','api','cache','database','request','lookup','miss','query','result','fill','response'])
+        assert.ok(out.html.includes(`data-entity="${id}"`),id);
+    }
     assert.doesNotMatch(out.html,/<script[^>]+src=|<link\b|<iframe\b/);
   }
   const out=await compile('## A\n```architecture\nnodes: {a: {label: A}, b: {label: B}}\nedges: [{from: a, to: b}]\n```\n## B\n```architecture\nnodes: {a: {label: A}, b: {label: B}}\nedges: [{from: a, to: b}]\n```');assert.ok(out.validation.diagrams.length===2);
@@ -88,13 +104,13 @@ test('local TTS contract and provider fallback expose outcomes without credentia
   assert.equal((await provider.synth('ทดสอบ')).length,RATE/2);assert.equal(requests[0].url,'http://localhost:9880/v1/audio/speech');assert.equal(JSON.parse(requests[0].body).response_format,'wav');assert.equal(requests[0].headers.Authorization,`Bearer ${secret}`);assert.ok(!provider.identity.includes(secret));
   await assert.rejects(()=>requestSpeech('http://localhost',{}, {fetchImpl:async()=>new Response('',{status:429})}),/429/);
   await assert.rejects(()=>requestSpeech('http://localhost',{}, {fetchImpl:async()=>{throw new Error(secret);}}),e=>!e.message.includes(secret));
-  const dir=temp(),root=cacheRoot({EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')});try{const doc=parse(fixture('thai-video'));const out=await narration(doc,root,{providers:{elevenlabs:()=>{throw new Error('unavailable');},local:()=>null,system:()=>null}});assert.equal(out.provider,'captions');assert.match(out.warnings.join(' '),/elevenlabs.*captions/);}finally{fs.rmSync(dir,{recursive:true,force:true});}
+  const dir=temp(),root=cacheRoot({EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')});try{const doc=parse(fixture('thai-video'));const out=await narration(doc,root,{providers:{elevenlabs:()=>{throw new Error('unavailable');},local:()=>null,system:()=>null}});assert.equal(out.provider,'captions');assert.match(out.warnings.join(' '),/captions/);}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('ElevenLabs selects a language-capable model and requests PCM',async()=>{
   const dir=temp(),root=cacheRoot({EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')}),requests=[];try{
     const doc=parse(fixture('thai-video'));doc.meta.voice='elevenlabs';
     const fetchImpl=async(url,options)=>{requests.push({url,options});return url.endsWith('/models')?Response.json([{model_id:'english_only',can_do_text_to_speech:true,languages:[{language_id:'en'}]},{model_id:'thai_capable',can_do_text_to_speech:true,languages:[{language_id:'th'}]}]):new Response(Buffer.alloc(RATE*2));};
-    const result=await narration(doc,root,{env:{ELEVENLABS_API_KEY:'test-key'},fetchImpl});assert.equal(result.provider,'elevenlabs');assert.equal(JSON.parse(requests[1].options.body).model_id,'thai_capable');assert.match(requests[1].url,/output_format=pcm_22050/);assert.doesNotMatch(JSON.stringify(result.timeline),/test-key/);
+    const result=await narration(doc,root,{requestedVoice:'elevenlabs',env:{ELEVENLABS_API_KEY:'test-key'},fetchImpl});assert.equal(result.provider,'elevenlabs');assert.equal(JSON.parse(requests[1].options.body).model_id,'thai_capable');assert.match(requests[1].url,/output_format=pcm_22050/);assert.doesNotMatch(JSON.stringify(result.timeline),/test-key/);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('cache eviction protects active jobs and saved files, never follows symlinks',()=>{
@@ -105,9 +121,71 @@ test('cache eviction protects active jobs and saved files, never follows symlink
     assert.throws(()=>cacheRoot({EXPLAINER_HTML_CACHE_DIR:path.join(root,'runs','outside')}),/symlink/);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('cache collection tolerates entries renamed during a directory scan',t=>{
+  const dir=temp(),root=cacheRoot({EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')});
+  try{
+    const active=makeRun(root),list=fs.readdirSync;
+    const vanished=new Map([[path.join(root,'runs'),'finished'],[active.dir,'source.md.inflight.tmp'],
+                            [path.join(root,'audio'),'a'.repeat(64)+'.wav']]);
+    const scan=t.mock.method(fs,'readdirSync',(folder,...args)=>{
+      const items=list(folder,...args);
+      if(vanished.has(folder))items.push(vanished.get(folder));
+      return items;
+    });
+    const result=collect(root,{maxBytes:0});
+    assert.ok(result.protectedBytes>0);assert.deepEqual(result.removed,[]);
+    scan.mock.restore();
+    assert.ok(fs.existsSync(path.join(active.dir,'manifest.json')));
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('bundle operates from a relocated portable package without node_modules',async()=>{
   const dir=temp();try{const copy=path.join(dir,'portable skill');fs.cpSync(ROOT,copy,{recursive:true,filter:p=>!p.includes('node_modules')&&!p.includes('test-results')});const out=await run(process.execPath,[path.join(copy,'scripts/render.mjs'),'render',path.join(copy,'examples/components.md'),'--json'],{env:{...process.env,EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')}});assert.equal(JSON.parse(out.stdout).validation.structural,'passed');}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('concurrent invocations keep independent manifests and complete outputs',async()=>{
-  const dir=temp();try{const root=cacheRoot({EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')}),env={...process.env,EXPLAINER_HTML_CACHE_DIR:root};const outputs=await Promise.all([1,2,3].map(()=>run(process.execPath,[path.join(ROOT,'scripts/render.mjs'),'render',path.join(ROOT,'examples/components.md'),'--json'],{env})));assert.equal(new Set(outputs.map(o=>JSON.parse(o.stdout).html)).size,3);}finally{fs.rmSync(dir,{recursive:true,force:true});}
+  const dir=temp(),env={...process.env,EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')};
+  try{
+    const outputs=await Promise.all(Array.from({length:6},()=>run(process.execPath,
+      [path.join(ROOT,'scripts/render.mjs'),'render',path.join(ROOT,'examples/components.md'),'--json'],{env})));
+    const receipts=outputs.map(o=>JSON.parse(o.stdout));
+    assert.equal(new Set(receipts.map(r=>r.html)).size,6);
+    for(const r of receipts){
+      const manifest=JSON.parse(fs.readFileSync(path.join(path.dirname(r.html),'manifest.json'),'utf8'));
+      assert.equal(manifest.id,r.id);assert.equal(manifest.status,'completed');
+      assert.equal(inspectHtml(fs.readFileSync(r.html,'utf8')).data.source,fixture('components'));
+    }
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('credentials and documents cannot opt into network narration',async()=>{
+  const dir=temp(),root=cacheRoot({EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')});
+  const env={ELEVENLABS_API_KEY:'mock',EXPLAINER_HTML_TTS_URL:'https://speech.example'};
+  let calls=0;
+  const fetchImpl=async()=>{calls++;return new Response(wav(new Int16Array(5000)));};
+  try{
+    const doc=parse(fixture('thai-video'));
+    for(const voice of ['auto','system','off','local','elevenlabs']){
+      doc.meta.voice=voice;
+      const providers={system:()=>({identity:'mock',synth:async()=>new Int16Array(5000)}),
+        local:()=>{calls++;},elevenlabs:()=>{calls++;}};
+      const result=await narration(doc,root,{providers,env,fetchImpl});
+      assert.equal(result.provider,['auto','system'].includes(voice)?'system':'captions');
+      if(['local','elevenlabs'].includes(voice))assert.match(result.warnings[0],/--voice/);
+    }
+    assert.equal(calls,0);
+    const options={requestedVoice:'local',env,fetchImpl};
+    assert.equal((await narration(doc,root,options)).provider,'local');
+    assert.ok(calls>0);
+    const before=calls;await narration(doc,root,options);assert.equal(calls,before);
+    for(const url of ['http://speech.example','https://name@host','https://host/?key=bad','http://localhost/#fragment'])
+      assert.throws(()=>localProvider({EXPLAINER_HTML_TTS_URL:url},'en'),/TTS URL/);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('reject invalid MP4 destinations before creating any job files',async()=>{
+  const dir=temp(),root=cacheRoot({EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')});
+  try{
+    const html=path.join(dir,'video.html');fs.writeFileSync(html,(await compile(fixture('thai-video'))).html);
+    for(const save of [path.join(dir,'bad.html'),path.join(root,'bad.mp4')])
+      assert.throws(()=>enqueue(root,html,{save}),/MP4 output|outside the temporary cache/);
+    assert.deepEqual(fs.readdirSync(path.join(root,'jobs')),[]);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

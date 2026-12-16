@@ -30,11 +30,13 @@ One embedded audio track is the clock. `window.explainerHtml.renderAt(seconds)` 
 
 | --voice | Behavior |
 | --- | --- |
-| auto | Configured language-capable ElevenLabs, configured local endpoint, macOS voice, then captions |
+| auto | Installed macOS voice, then captions. No network calls |
 | elevenlabs | Require compatible ElevenLabs configuration |
 | local | Require configured OpenAI-compatible endpoint |
 | system | Require installed macOS voice for the language |
 | off | Captions and estimated pacing, no synthesis |
+
+For network speech, explicitly select --voice elevenlabs or --voice local on the CLI after confirming the intended destination. A spec alone requesting either keeps captions and emits a warning. To restore an earlier network voice, pass the corresponding flag. Even a provider named local can send speech off-device. Redirects are disabled.
 
 Preferred macOS voices: Kanya (th_TH) and Samantha (en_US), then another installed voice for that locale. This release accepts lang: th/en. Voice assets must already be installed. Explicit selection fails when unavailable; auto records failures and continues. Results identify the provider. A caption preview is written before synthesis and remains available if synthesis fails.
 
@@ -46,7 +48,7 @@ ElevenLabs environment:
 
 Local environment:
 
-- EXPLAINER_HTML_TTS_URL: HTTP(S) base origin/prefix, without /v1/audio/speech or embedded credentials.
+- EXPLAINER_HTML_TTS_URL: HTTPS base origin/prefix (HTTP only on localhost, 127.0.0.1 or [::1]), without /v1/audio/speech, embedded credentials, query or fragment.
 - EXPLAINER_HTML_TTS_API_KEY: optional bearer token.
 - EXPLAINER_HTML_TTS_MODEL and EXPLAINER_HTML_TTS_VOICE: provider-specific values.
 

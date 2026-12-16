@@ -1,0 +1,4 @@
+interface:
+  display_name: "Task Code Review"
+  short_description: "Review PRs against tickets and verify proposed patches"
+  default_prompt: "ใช้ $task-code-review รีวิว PR เทียบกับ ticket รันเคสเดิม ชี้บรรทัดที่ต้องแก้พร้อมโค้ดที่ทดสอบแล้ว วาง Pending review ให้ผมยืนยัน แล้วสรุปข้อที่ต้องแก้ก่อน merge"

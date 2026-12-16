@@ -152,7 +152,7 @@ Include these targets when useful:
 .PHONY: run tidy test gogen gosec govulncheck security help
 
 run:
-	APPENV=local go run -race app/cmd/main.go
+	APPENV=local go run -race ./app/cmd
 
 tidy:
 	go mod tidy
@@ -181,10 +181,10 @@ Use pinned versions resolved from official sources. Prefer multi-stage builds an
 FROM golang:<pin>-alpine<alpine-pin> AS builder
 
 WORKDIR /app
-COPY go.mod go.sum ./
+COPY go.mod go.sum* ./
 RUN go mod download
 COPY ./app ./app
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o main ./app/cmd/main.go
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o main ./app/cmd
 
 FROM alpine:<alpine-pin>
 
@@ -199,6 +199,8 @@ RUN apk add --no-cache libcap && \
 USER nonroot
 ENTRYPOINT ["./main"]
 ```
+
+Build the command package so every sibling Go file is compiled. The Dockerfile uses a wildcard for the optional go.sum. For a standard-library-only module you can use `COPY go.mod ./` and omit the download step. Preserve go.sum when dependencies exist. Put local secrets in .dockerignore and .gitignore. This example assumes a pure Go service with config supplied at runtime. Adapt the builder and runtime if CGO is required.
 
 Default generated services use port `80` consistently across app config, Docker, Deployment, Service, and probes. Keep `libcap`/`setcap` when running as non-root on port `80`. If the user explicitly chooses a non-privileged port such as `8080`, omit `libcap`/`setcap`.
 

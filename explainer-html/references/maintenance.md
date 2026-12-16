@@ -4,13 +4,12 @@ Runtime needs the complete skill folder and Node.js 22+. scripts/render.mjs bund
 
 Keep the same package for every host. [Host compatibility](hosts.md) records discovery directories, invocation, optional UI metadata and evidence levels. Validate each installed copy separately; an account or model-provider failure must not be reported as a successful behavioral test.
 
-Archify 3.0.1 commit: 2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c. vendor/archify.lock.json records archive/file hashes. Preserve its license and [notices](../THIRD_PARTY_NOTICES.md). Do not silently update vendor files. answer-me-with-html was a design reference only; no code or assets are included.
+Archify 3.3.5 commit: 9045d28304f325409b5170198633bb653fc203b9. vendor/archify.lock.json records the upstream tree, stable release ZIP digest and file hashes. Use the [release](https://github.com/tt-a1i/archify/releases/tag/v3.3.5) artifact for byte comparisons, including its packaged package.json. Copy only the runtime closure of the two renderer entry points, their assets, locales, schemas and notices. Compare HTML, geometry and browser screenshots before changing the pinned checks in scripts/verify.mjs. Preserve its license and [notices](../THIRD_PARTY_NOTICES.md). Do not silently update vendor files. answer-me-with-html was a design reference only; no code or assets are included.
 
 In the skill directory:
 
 ```bash
-npm ci
-npm run build
+npm ci --ignore-scripts
 npm run check:bundle
 node scripts/verify.mjs
 npm test
@@ -21,12 +20,12 @@ Build regenerates the CLI and source manifest. check:bundle builds in memory and
 Browser/media tests use development-only Playwright and temporary outputs. Browser processes and macOS speech services may require execution outside a restrictive sandbox.
 
 ```bash
-npx playwright install webkit
+npx playwright install chromium webkit
 npm run test:browser
 npm run test:media
 ```
 
-PLAYWRIGHT_BROWSERS_PATH selects the browser cache. EXPLAINER_HTML_TEST_DIR and EXPLAINER_HTML_MEDIA_DIR select temporary evidence directories. Media tests need Kanya/Samantha on macOS, Chrome, ffmpeg and ffprobe. Configured ElevenLabs/local providers get live tests; absent configuration is reported separately from mocked contract checks.
+Browser tests use the local Chrome app on macOS or Playwright Chromium elsewhere. Override with EXPLAINER_HTML_CHROME. PLAYWRIGHT_BROWSERS_PATH selects the browser cache. EXPLAINER_HTML_TEST_DIR and EXPLAINER_HTML_MEDIA_DIR select temporary evidence directories. Media tests need Kanya/Samantha on macOS, Chrome, ffmpeg and ffprobe. Live ElevenLabs or local requests require EXPLAINER_HTML_TEST_REMOTE=1 and explicit provider configuration. By default network providers are tested with mocks only.
 
 Acceptance layers:
 

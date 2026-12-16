@@ -37,7 +37,7 @@ export function timeline(sections,durations) {
 }
 export async function requestSpeech(url,body,{key,fetchImpl=fetch,timeout=60000,eleven=false}={}) {
   let res;
-  try {res=await fetchImpl(url,{method:'POST',headers:{'Content-Type':'application/json',...(key?eleven?{'xi-api-key':key}:{Authorization:`Bearer ${key}`}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(timeout)});}
+  try {res=await fetchImpl(url,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',...(key?eleven?{'xi-api-key':key}:{Authorization:`Bearer ${key}`}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(timeout)});}
   catch {throw new Error('Speech provider connection failed or timed out');}
   if(!res.ok)throw new Error(`Speech provider returned HTTP ${res.status}`);
   const buffer=Buffer.from(await res.arrayBuffer());
@@ -60,7 +60,7 @@ async function systemProvider(lang) {
 async function elevenProvider(env,lang,fetchImpl) {
   if(!env.ELEVENLABS_API_KEY)return null;
   let response;
-  try{response=await fetchImpl('https://api.elevenlabs.io/v1/models',{headers:{'xi-api-key':env.ELEVENLABS_API_KEY},signal:AbortSignal.timeout(10000)});}catch{throw new Error('Cannot inspect ElevenLabs language support');}
+  try{response=await fetchImpl('https://api.elevenlabs.io/v1/models',{redirect:'error',headers:{'xi-api-key':env.ELEVENLABS_API_KEY},signal:AbortSignal.timeout(10000)});}catch{throw new Error('Cannot inspect ElevenLabs language support');}
   if(!response.ok)throw new Error(`ElevenLabs model lookup returned HTTP ${response.status}`);
   const models=await response.json();
   const supported=models.filter(m=>m.can_do_text_to_speech&&m.languages?.some(l=>l.language_id===lang));
@@ -75,19 +75,28 @@ async function elevenProvider(env,lang,fetchImpl) {
 }
 export function localProvider(env,lang,fetchImpl=fetch) {
   if(!env.EXPLAINER_HTML_TTS_URL)return null;
-  const base=new URL(env.EXPLAINER_HTML_TTS_URL);if(!['http:','https:'].includes(base.protocol)||base.username||base.password)throw new Error('TTS URL must use HTTP(S) without embedded credentials');
+  const base=new URL(env.EXPLAINER_HTML_TTS_URL);
+  const loopback=['localhost','127.0.0.1','[::1]'].includes(base.hostname);
+  if((base.protocol!=='https:'&&!(loopback&&base.protocol==='http:'))||base.username||base.password||/[?#]/.test(base.href))
+    throw new Error('TTS URL requires HTTPS or loopback HTTP, without credentials, query or fragment');
   const url=base.href.replace(/\/$/,'')+'/v1/audio/speech';
   const options={...(env.EXPLAINER_HTML_TTS_MODEL?{model:env.EXPLAINER_HTML_TTS_MODEL}:{}),...(env.EXPLAINER_HTML_TTS_VOICE?{voice:env.EXPLAINER_HTML_TTS_VOICE}:{}),response_format:'wav',stream:false};
   return {name:'local',identity:`local:${url}:${JSON.stringify(options)}:${lang}`,async synth(input){return decodeWav(await requestSpeech(url,{...options,input},{key:env.EXPLAINER_HTML_TTS_API_KEY,fetchImpl,timeout:60000}));}};
 }
-export async function narration(doc,root,{env=process.env,fetchImpl=fetch,providers}={}) {
+export async function narration(doc,root,{env=process.env,fetchImpl=fetch,providers,requestedVoice}={}) {
   const beats=doc.sections.flatMap(s=>s.beats),warnings=[];
   const fallback=()=>({provider:'captions',warnings,timeline:timeline(doc.sections,beats.map(b=>b.duration||estimate(b.narration,doc.meta.lang))),audio:null});
-  if(!doc.meta.video||doc.meta.voice==='off')return fallback();
+  const voice=requestedVoice??doc.meta.voice;
+  if(!doc.meta.video||voice==='off')return fallback();
+  // A document can request speech but cannot authorize network access.
+  if(['local','elevenlabs'].includes(voice)&&requestedVoice!==voice){
+    warnings.push('Network narration requires explicit --voice '+voice+'. Using captions only.');
+    return fallback();
+  }
   const factories=providers||{elevenlabs:()=>elevenProvider(env,doc.meta.lang,fetchImpl),local:()=>localProvider(env,doc.meta.lang,fetchImpl),system:()=>systemProvider(doc.meta.lang)};
-  const choices=doc.meta.voice==='auto'?['elevenlabs','local','system']:[doc.meta.voice];
+  const choices=voice==='auto'?['system']:[voice];
   for(const choice of choices)try{
-    const provider=await factories[choice]?.();if(!provider){if(doc.meta.voice!=='auto')throw new Error(`Provider ${choice} is unavailable`);continue;}
+    const provider=await factories[choice]?.();if(!provider){if(voice!=='auto')throw new Error(`Provider ${choice} is unavailable`);continue;}
     const clips=[];
     for(const beat of beats){
       const key=hash(`${provider.identity}\0${beat.narration}`),file=path.join(root,'audio',`${key}.wav`);let samples;
@@ -99,8 +108,8 @@ export async function narration(doc,root,{env=process.env,fetchImpl=fetch,provid
     timings.scenes.flatMap(s=>s.beats).forEach((b,i)=>track.set(clips[i],Math.round(b.start*RATE)));
     return {provider:choice,warnings,timeline:timings,audio:wav(track)};
   }catch(e){
-    if(doc.meta.voice!=='auto')throw new ExplainError(`${choice}: ${e.message}`,{component:'tts',code:'tts-failed',hint:'Fix provider configuration or select --voice off for captions.'});
-    warnings.push(`${choice} unavailable: ${e.message}; using the next provider.`);
+    if(voice!=='auto')throw new ExplainError(`${choice}: ${e.message}`,{component:'tts',code:'tts-failed',hint:'Fix provider configuration or select --voice off for captions.'});
+    warnings.push(`${choice} unavailable: ${e.message}.`);
   }
   warnings.push('No speech provider is available; captions only.');return fallback();
 }

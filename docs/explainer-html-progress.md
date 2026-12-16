@@ -1,5 +1,13 @@
 # Explainer HTML implementation checkpoint
 
+## 0.2.0 · Local package verification · 2026-12-12
+
+The CLI, dependency lock, runtime and tests are updated together. The renderer upgrade is a separate commit from the npm refresh. The [acceptance record](explainer-html-acceptance.md) covers reproducible checks and their limits. The working package remains separate from host installations. Older documents still open offline. Rerender their source to export with this player.
+
+Use the [installation preview](../README.md#install-skills) to inspect differences for each existing destination. Back up customizations outside discovery before replacing a copy. Check native discovery and a new sample in each selected host after installation. The historical authorizations and temporary evidence below apply only to 0.1.0.
+
+## Historical checkpoint for 0.1.0
+
 User-approved implementation, 2026-10-05. The latest requests authorize current skill-standard review, one shared package for Codex/Claude Code/Gemini CLI/Antigravity, stable client upgrades before testing, local installation for Codex/Claude/agy, and commit/push to `Napat/skills`. Upgrades and native discovery are complete. The agy trial exposed a return-edge label overlap; a compiler repair and regression test are implemented and pass. All 36 browser cases pass and all three installed copies match the final package. Implementation and installation acceptance are complete, with external model checks limited as recorded below. Determine Git publication status from the local commit and remote, as described in the resume instructions. Preserve untracked `.archify/` user output and exclude it from the commit. Do not copy code from answer-me-with-html.
 
 ## Decisions

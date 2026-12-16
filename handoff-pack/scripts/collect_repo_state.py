@@ -351,7 +351,7 @@ def _collect_submodules(root: Path, warnings: list[str]) -> list[dict[str, str]]
 
     submodules: list[dict[str, str]] = []
     pattern = re.compile(
-        r"^(.)([0-9a-fA-F]{40})\s+(.+?)(?:\s+\((.*)\))?$"
+        r"^(.)([0-9a-fA-F]{40}|[0-9a-fA-F]{64})\s+(.+?)(?:\s+\((.*)\))?$"
     )
     for line in result.stdout.splitlines():
         match = pattern.match(line)

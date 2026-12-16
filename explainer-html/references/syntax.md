@@ -21,7 +21,7 @@ lang: th             # th or en; inferred if omitted
 theme: shadcn        # shadcn or blueprint
 mode: auto           # auto, light or dark
 video: off           # on enables player; every scene then needs beats
-voice: auto          # auto, elevenlabs, local, system or off
+voice: auto          # auto, system or off. Network voices require a CLI flag
 ```
 
 Surround frontmatter with `---` lines. CLI theme, mode and voice override these fields. Unknown frontmatter keys, unsupported schema versions, duplicate YAML keys and YAML aliases are errors. Maximum spec size is 2 MiB.
@@ -73,6 +73,8 @@ messages:
 ```
 
 Put meaningful step numbers in labels. note holds payload context; kind: async marks asynchronous messages. Participants can retain IDs in later architecture or sequence scenes.
+
+Each message must connect two distinct participants. For a local step such as accepting an order ID, describe it in chapter text or a beat. Keep its step number so the reader can compare both versions. The [order review](../examples/order-review.md) shows why the second sequence starts its arrows at step 2.
 
 ## Tree and timeline
 

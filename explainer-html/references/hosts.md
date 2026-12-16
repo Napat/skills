@@ -1,6 +1,6 @@
 # Host compatibility and installation
 
-Checked against official documentation on 2026-10-05. This is one portable Agent Skills package: the same SKILL.md, references, assets, source, bundled CLI and pinned Archify files go to every host. agents/openai.yaml supplies optional Codex UI metadata; the compiler does not read it.
+Checked against official documentation on 2026-12-12. This is one portable Agent Skills package: the same SKILL.md, references, assets, source, bundled CLI and pinned Archify files go to every host. agents/openai.yaml supplies optional Codex UI metadata; the compiler does not read it.
 
 ## Shared contract
 
@@ -17,12 +17,12 @@ Append explainer-html/ to each directory below. Install at one user path per hos
 | Codex | ~/.agents/skills/ | .agents/skills/ | Use $explainer-html; inspect the skills selector |
 | Claude Code | ~/.claude/skills/ | .claude/skills/ | /explainer-html; inspect the slash-command menu |
 | Gemini CLI | ~/.agents/skills/ or ~/.gemini/skills/ | .agents/skills/ or .gemini/skills/ | Ask to use explainer-html; gemini skills list or /skills list |
-| Antigravity CLI (agy) | ~/.gemini/antigravity-cli/skills/ | .agents/skills/ | /explainer-html; /skills in the TUI |
+| Antigravity CLI (agy) | ~/.gemini/config/skills/ or ~/.gemini/antigravity-cli/skills/ | .agents/skills/ | /explainer-html; /skills in the TUI |
 | Antigravity desktop/IDE | ~/.gemini/config/skills/ | .agents/skills/ | /explainer-html or the skill list in Customizations |
 
-Codex and Gemini CLI can share the same ~/.agents/skills/explainer-html copy. Antigravity CLI and desktop use different global directories. The agy destination above is specifically for the CLI. Respect a deliberately customized host configuration directory instead of creating an unused default location.
+Codex and Gemini CLI can share the same ~/.agents/skills/explainer-html copy. Antigravity App and CLI share ~/.gemini/config/skills/. Use ~/.gemini/antigravity-cli/skills/ for a CLI-only copy. Avoid duplicate installations. Respect a deliberately customized host configuration directory instead of creating an unused default location.
 
-Official sources: [Codex](https://learn.chatgpt.com/docs/build-skills), [Claude Code](https://code.claude.com/docs/en/skills), [Gemini discovery](https://geminicli.com/docs/cli/using-agent-skills/), [Gemini authoring](https://geminicli.com/docs/cli/creating-skills/), [Antigravity](https://www.antigravity.google/docs/skills) and [agy command reference](https://www.antigravity.google/docs/cli/reference/).
+Official sources: [Codex](https://learn.chatgpt.com/docs/build-skills), [Claude Code](https://code.claude.com/docs/en/skills), [Gemini discovery](https://geminicli.com/docs/cli/using-agent-skills/), [Gemini authoring](https://geminicli.com/docs/cli/creating-skills/), [Antigravity](https://antigravity.google/docs/skills/) and [agy command reference](https://www.antigravity.google/docs/cli/reference/).
 
 ## Copy the package
 
@@ -32,13 +32,14 @@ Example for a new Codex/Gemini user installation, from the repository root:
 
 ```bash
 target="$HOME/.agents/skills/explainer-html"
-mkdir -p "$target"
-rsync -a --exclude=node_modules --exclude=test-results --exclude=.cache --exclude=.DS_Store explainer-html/ "$target/"
+python3 scripts/install_skills.py explainer-html --rev HEAD
+# After review, use the same revision.
+python3 scripts/install_skills.py explainer-html --rev HEAD --apply
 node "$target/scripts/verify.mjs"
 node "$target/scripts/render.mjs" render "$target/examples/architecture.md" --json
 ```
 
-For Claude Code or agy, substitute the user directory from the table. Before updating an existing copy, compare it with the source and preserve local modifications. Do not copy build outputs or credentials from an agent's configuration directory into this package.
+For Claude Code or agy, pass --dest with the user directory from the table and adjust target accordingly. Before updating an existing copy, compare it with the source and preserve local modifications. Do not copy build outputs or credentials from an agent's configuration directory into this package.
 
 Codex detects changed skills automatically; use the next turn or restart if discovery has not refreshed. Gemini supports /skills reload. Start a fresh Claude Code or agy session after installation when necessary. Gemini may request skill-activation consent; installation does not bypass the host's permission controls.
 

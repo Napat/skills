@@ -1,0 +1,4 @@
+# Preserve upstream bytes because the portable package verifies SHA-256 digests.
+explainer-html/vendor/archify/** -text
+# The v3.3.5 release includes a final blank line in this file.
+explainer-html/vendor/archify/renderers/architecture/structured-subtree-candidates.mjs whitespace=-blank-at-eof

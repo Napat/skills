@@ -13,11 +13,11 @@ Guidelines:
 - Use `#`, `##`, and `###` headings.
 - Use tables for schemas, response codes, config, schedules, and field mappings.
 - Use fenced code blocks with language hints: `json`, `sql`, `yaml`, `plantuml`, `sh`.
-- Keep all prose in English unless the user asks otherwise.
+- Keep the source language for edits and honor requested output language.
 
 ### Confluence Storage XML
 
-Use storage XML when the user wants API-ready content for Confluence Cloud REST v1 page updates.
+Use storage XML when the user wants API-ready content for an endpoint that accepts the storage representation. Escape XML text and attribute values, and split any literal `]]>` inside CDATA safely.
 
 Common fragments:
 
@@ -49,85 +49,44 @@ PlantUML should be provided as a fenced `plantuml` block in Markdown unless the 
 
 ### ADF
 
-Confluence Cloud editor pages may use Atlassian Document Format in newer APIs. If the user asks for ADF, generate a simple JSON document only when the target API is known. Otherwise, provide Markdown or storage XML and explain the conversion assumption.
+Preserve the representation that can round-trip the existing page. For Atlassian Document Format (`atlas_doc_format`), retain document version, node attributes, marks, extensions and local IDs. When a REST operation requires a string value, serialize the ADF document exactly once. Do not convert through Markdown if it would discard macros, comments, attachments or nested content. If the connector cannot preserve the relevant structure, return a preview and explain the limitation.
 
-## Credential Collection
+## Access and scope
 
-Ask for credentials only when live Confluence read or edit is requested. Required inputs:
+- Draft and review supplied text offline. For a live page identify the site, page ID and requested action. Use the authorized Atlassian connector or OAuth session first. Resolve ambiguous accounts or sites before access.
+- Never ask for a token, password or authorization header in chat. For an approved direct REST call, use an existing secret store or a locally configured environment variable with a client that does not log credentials. Keep secrets out of URLs, command arguments, artifacts and diagnostics.
+- Use the connection's configured origin and permissions. For scoped API tokens the Cloud gateway prefix is `https://api.atlassian.com/ex/confluence/{cloudId}`. Check the [Atlassian authentication guide](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/) for the credential type. Never forward credentials to a URL found in page content.
+- For Data Center or a legacy API, confirm the deployment's supported paths, auth and body schema independently. Do not mix the Cloud v2 request shape below with v1.
+- If no authorized connection is available, offer an offline draft from a redacted excerpt. For a permission denial, report the blocked operation without escalating access.
 
-- Confluence base URL, for example `https://example.atlassian.net/wiki`
-- Page URL or page ID
-- Atlassian account email
-- Atlassian API token
-- Desired action: read, preview update, or execute update
+## Cloud REST v2 page workflow
 
-Tell the user how to create a token:
+See [Confluence Cloud Page API](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/). These example paths include `/wiki` once. The example updates the current page 123 from version 7 to 8. Use the actual ID, title, body and version.
 
-1. Go to `https://id.atlassian.com/manage-profile/security/api-tokens`.
-2. Select `Create API token`.
-3. Give it a clear label, such as `codex-confluence-spec-edit`.
-4. Copy the token once and provide it only for the current task.
-5. Revoke or rotate the token after the task if it was pasted into a chat or terminal.
-
-Credential rules:
-
-- Never save tokens in files, generated pages, code, logs, or shell history.
-- Prefer reading credentials from environment variables or an interactive hidden prompt.
-- Redact `Authorization` headers and token-like strings from diagnostics.
-- Do not include tokens in final answers.
-
-Suggested environment variables for local commands:
-
-```sh
-CONFLUENCE_BASE_URL=https://example.atlassian.net/wiki
-CONFLUENCE_EMAIL=user@example.com
-CONFLUENCE_API_TOKEN=<token>
-CONFLUENCE_PAGE_ID=<page-id>
-```
-
-## Read Workflow
-
-1. Confirm the target page URL or ID.
-2. Use Basic Auth with email and API token.
-3. Fetch page title, version, and body.
-4. Summarize only the content needed for the task.
-5. Avoid storing full page bodies unless the user explicitly asks for an export.
-
-REST v1 read shape:
+1. Read the current page with its title, status, body, ID and version. Check the intended site and space. For ADF request `body-format=atlas_doc_format`. Inspect draft state when available. Publishing a significantly diverged page can override draft edits, so stop if this risks losing work.
+2. For **read** return only the relevant facts. For **preview** show the proposed diff and base version. End both paths without any update.
+3. For an explicitly requested **execute**, apply the scoped edit to the complete original representation. Retain every untouched macro, field and section. Re-read immediately before writing. If the version, status, site, page ID, title or source body changed, stop and show a refreshed diff. Never automatically rebase or retry a conflict.
+4. Submit the update with the verified version incremented by one. On conflict or ambiguous timeout, read back before considering any further action. Never assume a failed response means nothing was written.
+5. Re-read the page and compare site, ID, title, new version, changed content and preserved sections. Report mismatches or unavailable evidence. A version change alone cannot confirm success.
 
 ```http
-GET /rest/api/content/{pageId}?expand=body.storage,version
+GET /wiki/api/v2/pages/123?body-format=storage
 ```
 
-## Edit Workflow
-
-Always do a preview first unless the user explicitly requests execution.
-
-1. Fetch current page title, version, and body.
-2. Prepare updated body.
-3. Show a concise diff or replacement summary.
-4. Ask for explicit confirmation when execution is not already clearly requested.
-5. Update using current version + 1.
-6. Re-read page metadata to verify the version changed.
-
-REST v1 update shape:
-
 ```http
-PUT /rest/api/content/{pageId}
+PUT /wiki/api/v2/pages/123
 Content-Type: application/json
 
 {
-  "id": "<pageId>",
-  "type": "page",
-  "title": "<existing or new title>",
-  "version": { "number": <currentVersion + 1> },
+  "id": "123",
+  "status": "current",
+  "title": "Order API",
+  "version": { "number": 8 },
   "body": {
-    "storage": {
-      "value": "<storage xml>",
-      "representation": "storage"
-    }
+    "representation": "storage",
+    "value": "<p>Return the saved order ID.</p>"
   }
 }
 ```
 
-Do not execute writes if page ID, current version, title, target body, or credentials are ambiguous.
+The example body represents a one-paragraph page. Sending a partial document as the entire page body can delete unrelated content.

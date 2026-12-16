@@ -8,6 +8,8 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 from typing import Sequence
 
@@ -121,8 +123,7 @@ CRITICAL_FIELD_RE = re.compile(
     r")\s*:\s*(.*?)\s*$",
     re.IGNORECASE,
 )
-BRANCH_VALUE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
-COMMIT_VALUE_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
+COMMIT_VALUE_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
 BRANCH_LABEL_RE = re.compile(
     r"^\s*(?:[-*+]\s+)?(?:Current\s+branch|Branch|สาขาปัจจุบัน|สาขา)\s*:\s*(.+?)\s*$",
     re.IGNORECASE,
@@ -370,14 +371,38 @@ def _visible_section_lines(
     ]
 
 
+def valid_branch(value: str) -> bool:
+    """Check literal branches only. Never resolve checkout shorthand such as @{-1}."""
+    if not value or value == "HEAD" or value.startswith("-") or "@{" in value or "\0" in value:
+        return False
+    if shutil.which("git"):
+        try:
+            result = subprocess.run(
+                ["git", "check-ref-format", "--branch", value],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+            )
+            return result.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return not (
+        ".." in value or value.endswith(".")
+        or re.search(r"[\x00-\x20\x7f~^:?*\[\\]", value)
+        or any(not part or part.startswith(".") or part.endswith(".lock") for part in value.split("/"))
+    )
+
+
 def _validate_metadata(
     lines: list[tuple[int, str]], errors: list[Finding]
 ) -> None:
+    for label, pattern in (("branch", BRANCH_LABEL_RE), ("commit", COMMIT_LABEL_RE)):
+        if sum(1 for _, line in lines if pattern.match(line)) != 1:
+            errors.append(Finding("missing-or-duplicate-metadata",
+                                  f"Section 1 must include one {label} field or an explicit unavailable value."))
     for line_number, line in lines:
         branch_match = BRANCH_LABEL_RE.match(line)
         if branch_match:
             value = _strip_inline_formatting(branch_match.group(1))
-            if value.casefold() not in UNAVAILABLE_VALUES and not BRANCH_VALUE_RE.fullmatch(value):
+            if value.casefold() not in UNAVAILABLE_VALUES and not valid_branch(value):
                 errors.append(
                     Finding(
                         "invalid-branch",
@@ -389,11 +414,11 @@ def _validate_metadata(
         commit_match = COMMIT_LABEL_RE.match(line)
         if commit_match:
             value = _strip_inline_formatting(commit_match.group(1))
-            if value.casefold() not in UNAVAILABLE_VALUES and not COMMIT_VALUE_RE.fullmatch(value):
+            if value.casefold() not in {"not available", "ไม่พร้อมใช้งาน"} and not COMMIT_VALUE_RE.fullmatch(value):
                 errors.append(
                     Finding(
                         "invalid-commit",
-                        "Commit metadata must be a 7-40 character hexadecimal object ID or an explicit unavailable value.",
+                        "Commit metadata must be a 7-64 character hexadecimal object ID or an explicit unavailable value.",
                         line_number,
                     )
                 )
@@ -466,47 +491,28 @@ def _validate_test_table(
     errors: list[Finding],
     warnings: list[Finding],
 ) -> None:
-    contract_line = section_line
-    data_rows: list[tuple[int, list[str]]] | None = None
-
+    data_rows: list[tuple[int, list[str]]] = []
+    found = False
     for index, (line_number, line) in enumerate(visible_lines):
         cells = _table_cells(line)
         if cells is None or not _is_test_table_header(cells):
             continue
-        contract_line = line_number
-        if index + 1 >= len(visible_lines):
-            continue
-        separator_line_number, separator_line = visible_lines[index + 1]
-        if separator_line_number != line_number + 1:
-            continue
-        separator = _table_cells(separator_line)
-        if not _is_test_table_separator(separator):
-            continue
-
-        candidate_rows: list[tuple[int, list[str]]] = []
-        previous_line_number = separator_line_number
-        for row_line_number, row_line in visible_lines[index + 2 :]:
-            if row_line_number != previous_line_number + 1:
+        found = True
+        rows = []
+        for offset, (number, text) in enumerate(visible_lines[index + 1:], 1):
+            if number != line_number + offset:
                 break
-            row_cells = _table_cells(row_line)
-            if row_cells is None:
+            row = _table_cells(text)
+            if row is None:
                 break
-            candidate_rows.append((row_line_number, row_cells))
-            previous_line_number = row_line_number
+            rows.append((number, row))
+        if len(rows) < 2 or not _is_test_table_separator(rows[0][1]) or any(len(row) != 4 for _, row in rows):
+            errors.append(Finding("invalid-test-status", "Expected a separator and four-column validation rows.", line_number))
+            continue
+        data_rows.extend(rows[1:])
 
-        if candidate_rows and all(len(row_cells) == 4 for _, row_cells in candidate_rows):
-            data_rows = candidate_rows
-            break
-
-    if data_rows is None:
-        errors.append(
-            Finding(
-                "invalid-test-status",
-                "Validation results must use a four-column Command, Working Directory, Status, and Result table with a separator and at least one data row.",
-                contract_line,
-            )
-        )
-        return
+    if not found:
+        errors.append(Finding("invalid-test-status", "Provide a Command, Working Directory, Status and Result table.", section_line))
 
     for line_number, cells in data_rows:
         status = cells[2]
@@ -518,6 +524,11 @@ def _validate_test_table(
                     line_number,
                 )
             )
+        for index, field in ((0, "command"), (1, "working directory"), (3, "result or reason")):
+            if _strip_inline_formatting(cells[index]) in {"", "-", "—"}:
+                errors.append(Finding("missing-test-evidence", f"Provide the {field}.", line_number))
+        if status in {"Not run", "Blocked"}:
+            warnings.append(Finding("unverified-test", "This check has no observed result.", line_number))
         if not INLINE_CODE_RE.search(cells[0]):
             warnings.append(
                 Finding(
@@ -560,7 +571,6 @@ def validate_text(text: str, path: Path) -> ValidationResult:
     """Validate one decoded handoff document."""
 
     lines = text.splitlines()
-    visible_document_lines = _structural_lines(lines)
     size_bytes = len(text.encode("utf-8"))
     errors: list[Finding] = []
     warnings: list[Finding] = []
@@ -676,8 +686,9 @@ def validate_text(text: str, path: Path) -> ValidationResult:
             )
         )
 
-    _validate_metadata(visible_document_lines, errors)
     sections_by_number = _section_map(sections)
+    if 1 in sections_by_number:
+        _validate_metadata(_visible_section_lines(sections_by_number[1]), errors)
 
     objective = sections_by_number.get(3)
     if objective:

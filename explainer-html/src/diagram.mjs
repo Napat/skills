@@ -4,6 +4,7 @@ import { parse as parseHtml, serializeOuter } from 'parse5';
 import { ROOT, run, fail, record, list, identifier, esc, choice } from './util.mjs';
 import { entities } from './parse.mjs';
 
+export const ARCHIFY_VERSION=JSON.parse(fs.readFileSync(path.join(ROOT,'vendor/archify.lock.json'),'utf8')).version;
 const TYPES = {service:'backend',client:'frontend',queue:'messagebus',decision:'security',store:'database'};
 const legalTypes = ['frontend','backend','database','cloud','security','messagebus','external'];
 const widthOf = text => [...new Intl.Segmenter('th',{granularity:'grapheme'}).segment(String(text))].reduce((n,{segment})=>n+(/[\u0e00-\u0e7f\u2e80-\uffff]/.test(segment)?12:9),0);
@@ -93,6 +94,9 @@ function set(n,key,value){n.attrs??=[];const found=n.attrs.find(a=>a.name===key)
 export function extractSvg(html,prefix,lang) {
   const doc=parseHtml(html);let svg;
   walk(doc,n=>{if(n.tagName==='svg'&&!svg)svg=n;});if(!svg)throw new Error('Archify returned no SVG');
+  // Archify v3.3 adds inline card styles. Keep only the host's verified
+  // stylesheet, just as we do for the renderer's outer page and scripts.
+  walk(svg,n=>{if(n.childNodes)n.childNodes=n.childNodes.filter(child=>child.tagName!=='style');});
   const ids=new Map();walk(svg,n=>{if(attr(n,'id'))ids.set(attr(n,'id'),`${prefix}-${attr(n,'id')}`);});
   walk(svg,n=>{
     for(const a of n.attrs||[]){
@@ -150,7 +154,7 @@ export async function renderDiagram(block, {dir,prefix,lang,title}) {
   if(isSeq&&nodes.length<2)fail('A sequence needs two or more participants',ctx);
   const mode=isSeq?'sequence':'architecture';const reports=[],pins=new Map();let last,scale=1;
   for(let attempt=0;attempt<3;attempt++) {
-    const meta={title,output:`${prefix}.html`,locale:'en',legend:{mode:'hidden'},animation:'none'};
+    const meta={title,output:`${prefix}.html`,locale:lang,legend:{mode:'hidden'},animation:'none'};
     let candidate;
     if(isSeq) {
       const gap=Math.max(240,...edges.map(e=>widthOf(e.label||'')+120))*(1+attempt*0.35);
@@ -166,7 +170,7 @@ export async function renderDiagram(block, {dir,prefix,lang,title}) {
       await run(process.execPath,[path.join(ROOT,'vendor/archify/renderers',mode,`render-${mode}.mjs`),json,out],{cwd:dir,env:{...process.env,ARCHIFY_UPDATE_CHECK_DISABLED:'1'},timeout:60000});
       const result=extractSvg(fs.readFileSync(out,'utf8'),prefix,lang);
       const label = lang==='th'?'แผนภาพ':'Diagram';
-      return {html:`<figure class="diagram" data-diagram="${prefix}"><div class="diagram-tools"><button type="button" data-zoom="in" aria-label="${label} +">+</button><button type="button" data-zoom="out" aria-label="${label} −">−</button><button type="button" data-zoom="reset" aria-label="${label} 100%">↺</button><button type="button" data-zoom="fit">${lang==='th'?'ภาพรวม':'Fit'}</button></div><div class="diagram-scroll" tabindex="0" role="region" aria-label="${label}"><div class="diagram-canvas" style="--diagram-width:${result.width}px">${result.svg}</div></div><figcaption>${lang==='th'?'ลากเพื่อเลื่อน · + / − เพื่อซูม · ภาพรวมเพื่อดูทั้งหมด':'Drag to pan · + / − to zoom · Fit to see everything'}</figcaption></figure>`,ids:[...nodes.map(n=>n.id),...edges.map(e=>e.id)],report:{engine:'archify',version:'3.0.1',type:mode,nodes:nodes.length,edges:edges.length,attempts:attempt+1,checks:'schema + renderer geometry',repairs:reports}};
+      return {html:`<figure class="diagram" data-diagram="${prefix}"><div class="diagram-tools"><button type="button" data-zoom="in" aria-label="${label} +">+</button><button type="button" data-zoom="out" aria-label="${label} −">−</button><button type="button" data-zoom="reset" aria-label="${label} 100%">↺</button><button type="button" data-zoom="fit">${lang==='th'?'ภาพรวม':'Fit'}</button></div><div class="diagram-scroll" tabindex="0" role="region" aria-label="${label}"><div class="diagram-canvas" style="--diagram-width:${result.width}px">${result.svg}</div></div><figcaption>${lang==='th'?'ลากเพื่อเลื่อน · + / − เพื่อซูม · ภาพรวมเพื่อดูทั้งหมด':'Drag to pan · + / − to zoom · Fit to see everything'}</figcaption></figure>`,ids:[...nodes.map(n=>n.id),...edges.map(e=>e.id)],report:{engine:'archify',version:ARCHIFY_VERSION,type:mode,nodes:nodes.length,edges:edges.length,attempts:attempt+1,checks:'schema + renderer geometry',repairs:reports}};
     } catch(e) {
       last=e;const repair={attempt:attempt+1,message:String(e.stderr||e.message).slice(0,1000)};
       if(!isSeq&&attempt<2){
