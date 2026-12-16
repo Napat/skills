@@ -8,7 +8,7 @@ import { ROOT, run } from '../src/util.mjs';
 
 const dir=process.env.EXPLAINER_HTML_TEST_DIR||fs.mkdtempSync(path.join(os.tmpdir(),'explainer-html-browser-'));fs.mkdirSync(dir,{recursive:true});
 const env={...process.env,EXPLAINER_HTML_CACHE_DIR:path.join(dir,'cache')},files={};
-for(const name of ['architecture','sequence','components','thai-video','cache-hit']){
+for(const name of ['architecture','sequence','components','thai-video','cache-hit','order-review']){
   const out=await run(process.execPath,[path.join(ROOT,'scripts/render.mjs'),'render',path.join(ROOT,'examples',name+'.md'),'--voice','off','--json'],{env});files[name]=JSON.parse(out.stdout).html;
 }
 const morphSpec='---\ntitle: Continuity\nvideo: on\nvoice: off\n---\n'+['LR','TB'].map((direction,i)=>`## Scene ${i+1}\n\n\`\`\`architecture\ndirection: ${direction}\nnodes: {a: {label: Client}, b: {label: API}, c: {label: Store, kind: database}}\nedges: [{id: ab, from: a, to: b}, {id: bc, from: b, to: c}]\n\`\`\`\n\`\`\`beats\n- {narration: Follow the same objects., focus: [b], duration: 2}\n\`\`\`\n`).join('');
@@ -101,6 +101,14 @@ for(const [name,type]of [['chromium',chromium],['webkit',webkit]]){
       }
       if(width===1440){
         await page.setViewportSize({width:1920,height:1080});
+        await page.goto(pathToFileURL(files['order-review']).href);
+        await page.evaluate(()=>window.explainerHtml.ready);
+        const orderIssue=await page.evaluate(()=>{
+          const api=window.explainerHtml;
+          api.setExport(true);
+          return api.checkExportLayout();
+        });
+        assert.equal(orderIssue,null,'Order review export layout: '+orderIssue);
         await page.goto(pathToFileURL(files['thai-video']).href);
         await page.evaluate(()=>window.explainerHtml.ready);
         const layout=await page.evaluate(()=>{

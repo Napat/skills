@@ -1,6 +1,8 @@
-# Usage Guide
+# Go Service Builder
 
 Use `go-service-builder` when creating new Go service projects or matching Kustomize deployment projects. The skill supports code-only, kustomize-only, and combined generation.
+
+[Prompts](#quick-prompts) · [Inputs](#information-to-provide) · [Go layout](#generated-code-shape) · [Kustomize layout](#generated-kustomize-shape) · [Versions](#version-behavior) · [Validation](#validation) · [Follow-ups](#follow-up-prompts)
 
 ## Capabilities
 
@@ -52,6 +54,16 @@ Create a batch:
 Use go-service-builder to create a batch job named batch-daily-settlement. Module path is github.com/acme/batch-daily-settlement. It runs every day at 17:01 Asia/Bangkok, reads MySQL, writes a report, and deploys as a CronJob.
 ```
 
+For an existing batch image, ask for the deployment files alone.
+
+```text
+ใช้ $go-service-builder สร้างเฉพาะ Kustomize สำหรับ order-totals รันทุกวัน 17:01 เวลา Asia/Bangkok
+ใช้ image ตัวอย่าง registry.example.com/order-totals:1.2.0 ขอ base และ overlay uat
+ตรวจผลด้วย kustomize build โดยไม่ deploy
+```
+
+Expect a [CronJob](kustomize-patterns.md#cronjob) with `spec.schedule` set to `1 17 * * *` and `spec.timeZone` set to `Asia/Bangkok`. Check both the base and the UAT overlay. This scope needs no new Go files.
+
 ## Key Behavior
 
 - Pin Go, Alpine, and Docker image versions instead of using `latest`.
@@ -72,7 +84,7 @@ Provide these values for best results:
 - Runtime dependencies: MySQL/Postgres/Redis/Kafka/external HTTP/SFTP/etc.
 - HTTP routes, Kafka topics, or batch schedule.
 - Target environments, usually `sit`, `uat`, `prd`.
-- Timezone. Default is `Asia/Bangkok`; confirm it before generating files.
+- Schedule timezone. Use the supplied IANA name. Ask if the time is ambiguous. Local examples use `Asia/Bangkok`.
 - Container registry path if Kustomize should reference a real registry.
 - Whether `.gitlab-ci.yml` or another CI file should be generated.
 
@@ -121,26 +133,20 @@ Batch projects replace `deployment.yaml` and `service.yaml` with `cronjob.yaml` 
 
 ## Version Behavior
 
-The skill must check official sources at generation time and pin versions. It must not put `latest` in committed files. Use explicit versions such as `go 1.xx`, `FROM golang:1.xx.x-alpine3.yy`, and `FROM alpine:3.yy`.
+Follow the [version policy](version-policy.md) for new Go or Alpine pins and requested updates. Preserve project constraints during unrelated edits. For manifests using an existing application image, verify its tag with the project or user. Skip toolchain resolution for this case.
 
 ## Validation
 
-Run the repository validator:
+For maintainers with a checkout of Napat/skills, run the package check from the repository root. A standalone installation can skip this step.
 
 ```bash
 python3 scripts/validate_skill.py go-service-builder
 ```
 
-Expected output:
-
-```text
-OK: go-service-builder
-```
-
-Then test the version resolver:
+To resolve new pins, run the bundled helper from the installed skill folder. It contacts the official version and image sources.
 
 ```bash
-python3 go-service-builder/scripts/resolve_versions.py
+python3 scripts/resolve_versions.py
 ```
 
 Expected output is JSON similar to:

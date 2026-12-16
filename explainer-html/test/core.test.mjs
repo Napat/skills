@@ -63,7 +63,7 @@ test('cache-hit return labels clear components without losing topology or duplic
   }
 });
 test('composed documents include all components, inline data and isolated SVG IDs',async()=>{
-  for(const name of ['architecture','sequence','components','thai-video']){
+  for(const name of ['architecture','sequence','components','thai-video','order-review']){
     const out=await compile(fixture(name));assert.equal(out.validation.structural,'passed');assert.equal(inspectHtml(out.html).data.source,fixture(name));
     const data=inspectHtml(out.html).data;
     assert.match(data.licenses.archify,/Apache License/);
@@ -71,6 +71,10 @@ test('composed documents include all components, inline data and isolated SVG ID
     assert.match(data.licenses.archifyHistorical,/MIT License/);
     assert.equal(out.html.match(/<style[ >]/g).length,1);
     assert.ok(data.diagrams.every(d=>d.version==='3.3.5'));
+    if(name==='order-review'){
+      assert.deepEqual(data.diagrams.map(d=>[d.nodes,d.edges]),[[3,3],[3,2]]);
+      assert.deepEqual(data.timeline.scenes.map(s=>s.beats.length),[3,3,1]);
+    }
     if(name==='sequence'){
       assert.equal(data.diagrams[0].nodes,4);assert.equal(data.diagrams[0].edges,7);
       for(const id of ['client','api','cache','database','request','lookup','miss','query','result','fill','response'])

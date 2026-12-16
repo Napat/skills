@@ -74,6 +74,8 @@ messages:
 
 Put meaningful step numbers in labels. note holds payload context; kind: async marks asynchronous messages. Participants can retain IDs in later architecture or sequence scenes.
 
+Each message must connect two distinct participants. For a local step such as accepting an order ID, describe it in chapter text or a beat. Keep its step number so the reader can compare both versions. The [order review](../examples/order-review.md) shows why the second sequence starts its arrows at step 2.
+
 ## Tree and timeline
 
 A tree fence accepts one root mapping or a list. Each item has label, optional id and children. Nesting is limited to 24 levels.
